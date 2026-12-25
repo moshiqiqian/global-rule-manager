@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "project": "global-rule-manager",
+  "timezone": "Asia/Shanghai",
+  "nodes": [
+    {
+      "id": "G03",
+      "name": "通用规则与资料索引",
+      "kind": "规则",
+      "scope": "common",
+      "locator": "desktop:注意事项/通用/通用规则与资料索引.md",
+      "group": "shared",
+      "relation": "桌面原件",
+      "sections": [
+        "四",
+        "五"
+      ]
+    },
+    {
+      "id": "G04",
+      "name": "通用规则的服务器镜像",
+      "kind": "镜像",
+      "scope": "claude",
+      "locator": "server:工作积累镜像/通用规则与资料索引.md",
+      "group": "shared",
+      "relation": "只读镜像",
+      "parent": "G03",
+      "sections": [
+        "四",
+        "五"
+      ]
+    },
+    {
+      "id": "G01",
+      "name": "Codex 用户级规则",
+      "kind": "规则",
+      "scope": "codex",
+      "locator": "codex:AGENTS.md",
+      "group": "codex",
+      "relation": "平台规则",
+      "parent": "G03"
+    },
+    {
+      "id": "G02",
+      "name": "Claude 用户级规则",
+      "kind": "规则",
+      "scope": "claude",
+      "locator": "server:.claude/CLAUDE.md",
+      "group": "claude",
+      "relation": "平台规则",
+      "parent": "G03"
+    },
+    {
+      "id": "M01",
+      "name": "Claude 共享记忆",
+      "kind": "记忆目录",
+      "scope": "claude",
+      "locator": "server:.claude/projects/-home-demo/memory/",
+      "group": "claude",
+      "relation": "共享记忆",
+      "parent": "G02"
+    },
+    {
+      "id": "F01",
+      "name": "飞书对话规则",
+      "kind": "规则",
+      "scope": "feishu",
+      "locator": "server:.claude/projects/-home-demo/memory/feishu-conversation-rules.md",
+      "group": "feishu",
+      "relation": "飞书渠道专用",
+      "parent": "M01"
+    },
+    {
+      "id": "F02",
+      "name": "日常 · CC · 日常",
+      "kind": "频道",
+      "scope": "feishu",
+      "group": "feishu",
+      "parent": "F01",
+      "relation": "频道映射"
+    },
+    {
+      "id": "F03",
+      "name": "飞书综合 · CC · 飞书综合",
+      "kind": "频道",
+      "scope": "feishu",
+      "group": "feishu",
+      "parent": "F01",
+      "relation": "频道映射"
+    },
+    {
+      "id": "Q01",
+      "name": "报价规则",
+      "kind": "规则",
+      "scope": "quote",
+      "locator": "desktop:注意事项/报价/报价规则.md",
+      "group": "quote",
+      "parent": "G03",
+      "relation": "报价限定"
+    },
+    {
+      "id": "Q02",
+      "name": "报价注意事项",
+      "kind": "规则",
+      "scope": "quote",
+      "locator": "desktop:注意事项/报价/报价注意事项.md",
+      "group": "quote",
+      "parent": "G03",
+      "relation": "报价限定"
+    },
+    {
+      "id": "S01",
+      "name": "Codex 插件与系统技能",
+      "kind": "技能目录",
+      "scope": "codex",
+      "group": "plugins",
+      "parent": "G01",
+      "relation": "按技能选择"
+    },
+    {
+      "id": "S02",
+      "name": "桌面自建 Skill 管理说明",
+      "kind": "规则",
+      "scope": "skill-admin",
+      "locator": "desktop:工作积累/skill/_管理/README.md",
+      "group": "plugins",
+      "parent": "G03",
+      "relation": "唯一源与链接"
+    },
+    {
+      "id": "S03",
+      "name": "外部工具与插件",
+      "kind": "技能目录",
+      "scope": "external",
+      "group": "plugins",
+      "parent": "G02",
+      "relation": "待核实接入位置"
+    },
+    {
+      "id": "S04",
+      "name": "sample-flight-quote · quote / inquiry-quote",
+      "kind": "外部插件",
+      "scope": "quote",
+      "group": "quote",
+      "parent": "S03",
+      "relation": "报价限定"
+    },
+    {
+      "id": "S05",
+      "name": "sample-aicoder",
+      "kind": "外部插件",
+      "scope": "external",
+      "group": "plugins",
+      "parent": "S03",
+      "relation": "仅登记"
+    },
+    {
+      "id": "S06",
+      "name": "example-feishu",
+      "kind": "外部插件",
+      "scope": "external",
+      "group": "plugins",
+      "parent": "S03",
+      "relation": "仅登记"
+    },
+    {
+      "id": "S07",
+      "name": "OpenCode / CodePilot 链接",
+      "kind": "技能链接",
+      "scope": "skill-admin",
+      "group": "plugins",
+      "parent": "S02",
+      "relation": "引用桌面唯一源"
+    },
+    {
+      "id": "C01",
+      "name": "各平台独立对话",
+      "kind": "对话目录",
+      "scope": "session",
+      "group": "sessions",
+      "parent": "G03",
+      "relation": "按会话标识隔离"
+    },
+    {
+      "id": "M02",
+      "name": "对话内记忆",
+      "kind": "记忆目录",
+      "scope": "session",
+      "group": "sessions",
+      "parent": "C01",
+      "relation": "仅限当前会话"
+    },
+    {
+      "id": "H01",
+      "name": "全局规则管理交接",
+      "kind": "设计依据",
+      "scope": "management",
+      "locator": "desktop:工作积累/交接-全局规则管理.md",
+      "group": "shared",
+      "parent": "G03",
+      "relation": "仅用于管理需求对照"
+    },
+    {
+      "id": "T01",
+      "name": "定时任务清单",
+      "kind": "任务清单",
+      "scope": "common",
+      "locator": "desktop:注意事项/通用/定时任务清单.md",
+      "group": "shared",
+      "parent": "G03",
+      "relation": "按需查阅，仅跟踪变更"
+    }
+  ],
+  "groups": [
+    [
+      "shared",
+      "共用原件与镜像"
+    ],
+    [
+      "codex",
+      "Codex"
+    ],
+    [
+      "claude",
+      "Claude"
+    ],
+    [
+      "feishu",
+      "飞书频道"
+    ],
+    [
+      "quote",
+      "报价专属"
+    ],
+    [
+      "plugins",
+      "插件与技能"
+    ],
+    [
+      "sessions",
+      "独立对话"
+    ]
+  ],
+  "scopes": {
+    "common": "通用范围，进入任务后按需定位段落",
+    "codex": "Codex 对话",
+    "claude": "Claude 及其飞书通道",
+    "feishu": "飞书对话",
+    "quote": "仅经确认的报价对话",
+    "session": "当前对话",
+    "external": "待接入的外部来源",
+    "management": "仅规则管理",
+    "skill-admin": "自建技能维护"
+  },
+  "devices": [
+    {
+      "name": "台式机 示例",
+      "user": "demo",
+      "reversePort": 22001
+    },
+    {
+      "name": "笔记本",
+      "user": "guest",
+      "reversePort": 22002
+    }
+  ],
+  "sharedForwardPort": 28080,
+  "channels": {
+    "日常": "CC · 日常",
+    "飞书综合": "CC · 飞书综合"
+  },
+  "skillInventoryDate": "2026-12-24",
+  "skillInventory": {
+    "system": [
+      "imagegen",
+      "openai-docs",
+      "skill-creator",
+      "skill-installer"
+    ],
+    "openai-curated-remote": {
+      "audiogen": "1.0.24",
+      "pages": "0.1.50",
+      "plugin-management": "0.1.2-proactive.1",
+      "sites": "1.1.7",
+      "video-tool": "0.3.6",
+      "visualize": "1.1.1",
+      "work-pets": "0.1.10"
+    },
+    "openai-primary-runtime": {
+      "documents": "26.1130.10127",
+      "pdf": "26.1130.10127",
+      "presentations": "26.1130.10127",
+      "spreadsheets": "26.1130.10127",
+      "template-creator": "26.1130.10127"
+    }
+  }
+}

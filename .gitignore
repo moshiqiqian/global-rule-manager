@@ -1,0 +1,32 @@
+# Track only source, reference material and test fixtures.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/SKILL.md
+!/agents/
+!/scripts/
+!/references/
+!/tests/
+/agents/*
+!/agents/openai.yaml
+/scripts/*
+!/scripts/*.mjs
+/references/*
+!/references/lineage.json
+!/references/*.md
+/tests/*
+!/tests/*.test.mjs
+!/tests/fixture.mjs
+
+# Local files and execution artifacts.
+.env*
+*.key
+*.pem
+*.sqlite*
+*.db
+*.log
+*.jsonl
+*.zip
+.sandbox-*/
+node_modules/

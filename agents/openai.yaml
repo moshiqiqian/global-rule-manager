@@ -1,0 +1,4 @@
+interface:
+  display_name: "全局规则管理"
+  short_description: "按对话查询规则族谱，隔离专属规则，增量检查冲突并整理记忆候选"
+  default_prompt: "请用 $global-rule-manager 查看当前对话适用的规则和待处理事项。"
