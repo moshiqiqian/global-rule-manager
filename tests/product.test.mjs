@@ -81,9 +81,16 @@ test('次日待办按上海时间跨年，不受 UTC 日期影响',()=>{
 test('读原件的要求不等同于强制全文加载，保持为待复核项',t=>{
   const {ctx,put,generic,read}=fixture(t);
   fs.writeFileSync(generic,'# 通用规则\n所有对话开头都会读这一份。\n');
-  put('desktop','工作积累/交接-全局规则管理.md','新对话只做轻量初始化。\n');
+  put('desktop','工作积累/交接-全局规则管理.md','@rule ui allow\n');
+  const h=catalog(ctx).all.find(x=>x.id==='H01');
+  assert.equal(h.locator,'skill:references/交接-全局规则管理.md');
+  assert.equal(h.status,'ready');
   scan(ctx);
   const issue=read('state/fingerprints.json').findings[0];
+  const row=resolve(ctx,{session:'unit-session',management:true}).items.find(x=>x.id==='H01');
+  assert.equal(row.authorizesAction,false);
+  assert.equal(row.ref,h.locator);
+  assert(issue.refs.some(r=>r.id==='H01'&&r.mode==='index'));
   assert.equal(issue.kind,'待人工判断');assert(issue.refs.some(r=>r.mode==='source'));
   assert(!issue.refs.some(r=>r.mode==='full'));
   assert.equal(resolve(ctx,{session:'unit-session'}).issues.length,0);

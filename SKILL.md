@@ -44,6 +44,8 @@ description: "管理全局规则族谱、会话绑定、工具与资料入口、
 
 ## 维护任务
 
+- [内置交接说明](references/交接-全局规则管理.md)（H01）记录设计依据、会话管理和补跑步骤。只在管理核对时查阅。请直接维护此文件，勿另建桌面副本。
+
 - 仅在用户要求检查或维护时运行 `node scripts/scan-conflicts.mjs`。已启用服务器登记时，这一步通过受控 SSH 只读核验来源。只查本机时加 `--local-only`。`complete=false` 表示需继续，连接超时应增加 `--seconds` 额度。忙锁只报告，不能强行删除。单独整理记忆可运行 `node scripts/consolidate-memory.mjs`，两条命令共享增量进度。
 - 先看 `server.status`、`gaps` 和 `limited`。服务器来源只适用于登记的平台，核验时间见中心的 `state/server.json`。连接失败、插件安装记录变动或文件未在白名单内时，保留缺口，不扩大权限。
 - 运行 `node scripts/consolidate-memory.mjs` 时，按 `global/dialogue.json` 的范围从已绑定会话增量提炼长期偏好、用户纠正和用户明确验证过的做法。对照适用的外置规则、注意事项和正式记忆，重复内容只留引用，条件不同则提交复核。查看 `memory/对话经验与外置记忆.md` 和 `memory/candidates/current.md`，只读当前会话的提示用 `resolve-rules.mjs --lessons`。规则扫描本身不打开聊天记录。

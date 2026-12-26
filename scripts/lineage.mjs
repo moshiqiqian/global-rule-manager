@@ -29,7 +29,7 @@ export function model(ctx,cat){
 }
 export function publish(ctx,cat){
   const data=model(ctx,cat);
-  const md=['# 全局规则索引','','[打开交互族谱](./规则族谱.html) · [冲突清单](./reports/conflicts/current.md) · [次日待办](./reports/pending/current.md) · [记忆候选](./memory/candidates/current.md) · [使用说明](../../工作积累/skill/global-rule-manager/references/使用与维护.md)','',
+  const md=['# 全局规则索引','','[打开交互族谱](./规则族谱.html) · [冲突清单](./reports/conflicts/current.md) · [次日待办](./reports/pending/current.md) · [记忆候选](./memory/candidates/current.md) · [使用说明](../../工作积累/skill/global-rule-manager/references/使用与维护.md) · [交接说明](../../工作积累/skill/global-rule-manager/references/交接-全局规则管理.md)','',
     '共有 '+data.rows.length+' 个登记节点，已绑定 '+data.sessions+' 个对话。本机可按需查阅的技能有 '+data.enabled+' 个，另有 '+data.cache+' 个仅发现文件。','',
     data.server.text+data.server.details+' [查看服务器接入明细](./reports/服务器接入.md)','',
     '[对话经验与外置记忆](./memory/对话经验与外置记忆.md) · [记忆巩固方式与周期](../../工作积累/skill/global-rule-manager/references/记忆巩固标准.md) · [检查规则有效期和插件变化](./reports/变更与到期.md)','',

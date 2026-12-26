@@ -27,7 +27,6 @@ export function fixture(t){
   const generic=put('desktop','注意事项/通用/通用规则与资料索引.md','# 综合\n\n## 四、通用规则\n');
   const q=put('desktop','注意事项/报价/报价规则.md','# 隔离规则\n- @rule language en\n');
   put('desktop','注意事项/报价/报价注意事项.md','# 隔离来源\n');
-  put('desktop','工作积累/交接-全局规则管理.md','# 交接\n');
   put('desktop','工作积累/skill/_管理/README.md','# 维护说明\n');
   const plugin=put('codex','plugins/cache/openai-primary-runtime/spreadsheets/26.1130.10127/skills/excel-live-control/SKILL.md','# 技能\n');
   put('codex','plugins/cache/openai-primary-runtime/spreadsheets/20.0.0/skills/excel-live-control/SKILL.md','- @rule ui allow\n');

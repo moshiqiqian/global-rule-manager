@@ -195,7 +195,7 @@
       "name": "全局规则管理交接",
       "kind": "设计依据",
       "scope": "management",
-      "locator": "desktop:工作积累/交接-全局规则管理.md",
+      "locator": "skill:references/交接-全局规则管理.md",
       "group": "shared",
       "parent": "G03",
       "relation": "仅用于管理需求对照"

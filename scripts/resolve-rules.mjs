@@ -80,7 +80,7 @@ export function resolve(ctx,o={}){
     if(lessons&&(['G01','G02','G03','F01','Q01','Q02','C-'+b.key].includes(src.id)||/^(?:A|M)-/.test(src.id)))
       lessons.external.push({id:src.id,name:src.name,status});
     if(!o.topic||pins.length||!current||src.id==='T01'&&schedule)rows.push({id:src.id,name:src.name,ref:src.locator,status,
-      ...(fromServer&&current?{checkedAt:view.checkedAt}:{}),...(src.id==='T01'||historical?{authorizesAction:false}:{}),...(historical?{historical:true,originalMissing:true}:{}),pins});
+      ...(fromServer&&current?{checkedAt:view.checkedAt}:{}),...(src.id==='T01'||src.id==='H01'||historical?{authorizesAction:false}:{}),...(historical?{historical:true,originalMissing:true}:{}),pins});
   }
   if(lessons&&b.scope==='quote'&&!['Q01','Q02'].every(id=>seen.has(id)))lessons.pendingRefresh=true;
   if(lessons&&(lessons.pendingRefresh||lessons.external.some(x=>!['已索引','上次核验'].includes(x.status)))){

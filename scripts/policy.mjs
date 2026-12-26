@@ -109,11 +109,16 @@ export function extract(source,text){
       }
       if(source.kind==='记忆收件箱'){unmapped++;continue;}
     }
+    // 交接说明仅对照 Codex 综合的启动设计，不能声明权限或覆盖 Claude 的启动方式。
+    if(source.id==='H01'){
+      if(value.includes('Codex 综合项目')&&value.includes('轻量初始化'))push('startup','index',{scope:'general-project',declared:'codex'});
+      continue;
+    }
     const coded=structured(value);
     if(coded){push(coded.topic,coded.mode,coded);continue;}
     if(/^@rule|^@fact/.test(value)){unmapped++;continue;}
     if(/^(?:示例|例如|假设|例子|假如|比如|测试样例|Example|For example)[:：,，\s]/i.test(value))continue;
-    if(!isMemory&&source.id!=='H01'){
+    if(!isMemory){
       const date=value.match(/(?:^@expires\s+|(?:有效期至|有效期截止(?:到)?|有效截至|有效到期日)[：:\s]*)(20\d{2})[-年/.](\d{1,2})[-月/.](\d{1,2})(?!\d)/);
       if(date){
         const through=date[1]+'-'+date[2].padStart(2,'0')+'-'+date[3].padStart(2,'0');
@@ -125,7 +130,6 @@ export function extract(source,text){
     if(/SessionStart.{0,115}全文注入每个对话/i.test(value)&&!/禁止|停用|取消|不再|不要/.test(value))push('startup','full');
     if(/(?:每个|所有|新)对话(?:开头|启动|初始化|开始).{0,10}(?:全文读取|读取全部|加载所有|全文加载)/.test(value)&&!/不需要|无需|不要|禁止|不再/.test(value))push('startup','full');
     if(/轻量初始化|只读(?:取)?(?:总)?索引|不把全局规则全文|不强制加载全局规则全文/.test(value))push('startup','index');
-    if(source.id==='H01')continue;
     if(source.id==='G02'){
       if(/没评论.{0,8}没表态.{0,8}⛔\s*当作同意/.test(value))push('silence','deny');
       if(/发前检查.{0,18}每条消息先跑/.test(value))push('messagecheck','require');

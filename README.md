@@ -39,6 +39,12 @@ node .\scripts\scan-conflicts.mjs --local-only
 
 全新初始化默认关闭对话提炼。跨会话管理、远程连接、启动钩子和 Windows 定时任务均需在目标环境单独授权和配置。定时巩固入口为 `scripts/daily-memory.mjs`，周期采用北京时间。仓库中的示例配置不代表任何用户已授权操作。
 
+## 从旧版升级
+
+[交接说明 H01](references/交接-全局规则管理.md) 已随 Skill 一起发布。新安装无需在桌面另建交接文件。已初始化的规则中心会严格核对来源登记。升级前先备份规则中心的 `global/sources.json`，仅将 H01 的 locator 从 `desktop:工作积累/交接-全局规则管理.md` 改为 `skill:references/交接-全局规则管理.md`，保留其他项目和本地配置。若有自定义来源，先核对本地模板与登记是否一致。
+
+升级后运行 `node scripts/scan-conflicts.mjs --local-only` 核对本机来源。如果已配置每日巩固且本期仍待重试，可运行 `node scripts/daily-memory.mjs` 补做，并用 `node scripts/consolidate-memory.mjs --status` 核对完成时间。
+
 ## 参考
 
 - [使用与维护](references/使用与维护.md)
