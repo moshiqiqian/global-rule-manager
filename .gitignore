@@ -12,6 +12,13 @@
 !/agents/openai.yaml
 /scripts/*
 !/scripts/*.mjs
+!/scripts/semantic.schema.json
+!/adapters/
+/adapters/*
+!/adapters/claude/
+/adapters/claude/*
+!/adapters/claude/*.mjs
+!/adapters/claude/SKILL.md.template
 /references/*
 !/references/lineage.json
 !/references/*.md

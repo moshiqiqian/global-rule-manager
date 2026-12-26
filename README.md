@@ -9,6 +9,26 @@
 - **记忆巩固**　从获准的对话中提取候选，核对外置规则和已有记忆。确认后的正式记忆保存在各会话的 `memory.md`。
 - **会话清理**　管理入口刷新时核对 Orca 的明确删除标记。关闭标签、断网或重名不会触发删除。飞书需按编号明确移除。清理会删除规则中心内对应的会话文件和衍生记录，保留防止重新登记的标识。
 
+## CC 与 Codex 分开管理
+
+Codex 的会话记忆留在运行 Codex 的电脑。启用服务器存储后，CC 的独立记忆位于 CC 主机的 `~/.claude/rule-center/conversations/<会话键>/`。项目共享记忆仍由 Claude Code 管理。不同会话不会因重名共用档案。两端只共用用户明确确认的通用结论。
+
+CC 的 SessionStart 入口仅使用当前会话已确认的记忆和规则，在管理电脑离线时也能读取已绑定的本机档案。管理端保留来源与身份索引、扫描进度、候选证据和报告。飞书的频道与会话绑定独立维护。可选的 AI 复核使用脱敏摘要检查变化，每周一零点汇总上周的待处理分歧和经验。它需要独立配置及可用的 Codex 登录。
+
+### 已有环境迁移
+
+先核验桌面中心、管理会话、SSH 主机与目标用户目录，确认用户授权迁移和注册 CC 启动入口。示例环境需要先替换部署参数。以下命令在已安装的 Skill 根目录执行。
+
+```powershell
+node .\scripts\cc-install.mjs --install
+node .\scripts\cc-migrate.mjs --migrate
+node .\scripts\cc-migrate.mjs --verify
+node .\scripts\manage-sessions.mjs --consolidate
+node .\scripts\validate.mjs
+```
+
+安装入口会保留已有钩子并在变更前备份。迁移逐个检查七份会话文件，内容不一致时保留原件并停止。通过校验后，旧目录移入备份区，后续新建档案直接写到 CC 主机。进入已绑定会话后可以运行 `/global-rule-manager 当前会话` 查看实际加载内容。详见 [使用与维护](references/使用与维护.md)。
+
 ## 先跑测试
 
 在装有 Node.js 24 的 Windows 电脑上，从仓库根目录运行以下 PowerShell 命令。测试使用合成会话和模拟服务器，无需接入真实对话。

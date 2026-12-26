@@ -124,6 +124,11 @@ export function scan(ctx,options={}){
     const progress=resume?stored:{entries:{...initial.entries},dirty:[]};
     const plans=hostedPlans(ctx,cat,opts);
     const remote=remoteBatch(ctx,cat,progress,opts,parserVersion,plans);
+    // 远程会话未确认时不能用空结果覆盖既有记忆索引或重建本机副本。
+    if(!opts['local-only']&&cat.all.some(s=>s.session&&remoteSource(s)&&inDomain(s,opts.quote))&&
+      (!remote?.view.connected||cat.all.some(s=>s.session&&remoteSource(s)&&inDomain(s,opts.quote)&&
+        ['blocked','missing'].includes(remote.rows.get(s.id)?.status))))
+      return {complete:false,ran:false,period,server:remote?.stats,reason:'CC 会话档案未核验，保留上次结果'};
     if(period&&remote&&!remote.view.connected)
       return {complete:false,ran:false,period,server:remote.stats,reason:'服务器核验失败，保留上次报告与本期重试资格'};
     const batch=compareCache(ctx,opts,cat,prefix,initial,progress,checkpoint,remote);
@@ -144,7 +149,7 @@ export function scan(ctx,options={}){
     const skipped=coverage.reduce((n,e)=>n+e.skipped,0),unmapped=coverage.reduce((n,e)=>n+e.unmapped,0);
     const limited=coverage.filter(e=>e.limitHit).map(e=>e.id);
     const changes=checkChanges(ctx,{cat,entries,initial,quote:opts.quote});
-    const result=report(ctx,{cat,entries,findings,queue,memory,gaps,limited,quote:opts.quote,skipped,unmapped,expiries:changes.expired});
+    const result=report(ctx,{localOnly:!!opts['local-only']||!!ctx.server,cat,entries,findings,queue,memory,gaps,limited,quote:opts.quote,skipped,unmapped,expiries:changes.expired});
     publishLearning(ctx,learning,memory,opts.quote);
     const changed=!!(dirty.size||counters.unchangedHash||reviews||initial.overrides!==overrideHash||learning.changes.size);
     const generation=initial.generation+(changed?1:0);

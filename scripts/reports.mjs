@@ -1,3 +1,5 @@
+import {isHostedCC} from './cc-location.mjs';
+import {identity,operate} from './cc-store.mjs';
 import {day,dirEntries,fail,get,hash,json,set,target} from './core.mjs';
 import {displayRef,displayTopic} from './compare.mjs';
 import {describeFact,evidenceKind} from './experience.mjs';
@@ -15,7 +17,7 @@ function conflictText(group,date,title='规则冲突与复核'){
   return out;
 }
 function pendingText(group,candidates,date,queue,omitted,expiries=[]){
-  const out=['# 待人工处理清单','','建议复核日 '+date+'。清单按内容更新，未安排任务或提醒。',''];
+  const out=['# 待人工处理清单','','建议复核日 '+date+'。清单按内容更新。综合维护按通知设置汇总新增事项。',''];
   const startup=group.filter(item=>item.kind==='待人工判断'&&item.topic==='startup'&&item.refs.every(r=>!r.session));
   if(startup.length>1)out.push('- [ ] 启动加载方式（'+startup.length+' 组证据）。保留 Claude 完整资料索引，规则管理入口仅补充当前会话信息。核对是否发生重复加载。',
     '  - '+startup.map(f=>f.id).join('、'));
@@ -73,7 +75,7 @@ function archiveChanges(ctx,folders,texts,old){
   history[old.reportId]=previous;
   return history;
 }
-export function report(ctx,{cat,entries,findings,queue,memory,gaps,limited,quote,skipped,unmapped,expiries=[]}){
+export function report(ctx,{localOnly=false,cat,entries,findings,queue,memory,gaps,limited,quote,skipped,unmapped,expiries=[]}){
   const prefix=quote?'state/quote/':'';
   const folders={report:prefix+'reports/conflicts',pending:prefix+'reports/pending',memory:prefix+'memory/candidates'};
   const state=prefix+'state/report.json';
@@ -88,9 +90,9 @@ export function report(ctx,{cat,entries,findings,queue,memory,gaps,limited,quote
   const aliases=Object.fromEntries(Object.values(entries).filter(e=>items.some(x=>x.refs.some(r=>r.id===e.id))).map(e=>[e.id,e.name]));
   const hasQuote=cat.all.some(s=>s.scope==='quote');
   const coverage={scanned:Object.keys(entries).length,excluded:cat.all.filter(s=>s.status==='cache').length,skipped,unmapped,gaps,limited,hasQuote};
-  const digest=hash(json({version:5,items,candidates,waiting:queue.map(x=>x.id),aliases,coverage,expiries,sessions:visibleSessions.map(b=>b.key)}));
+  const digest=hash(json({version:6,items,candidates,waiting:queue.map(x=>x.id),aliases,coverage,expiries,sessions:visibleSessions.map(b=>isHostedCC(b)?'cc/'+b.key:b.key)}));
   const old=get(ctx,state,{});
-  const needed=Object.values(folders).every(dir=>fs.existsSync(target(ctx,dir+'/current.md')))&&visibleSessions.every(b=>['conflicts.md','pending.md'].every(file=>fs.existsSync(target(ctx,b.folder+'/'+file))));
+  const needed=Object.values(folders).every(dir=>fs.existsSync(target(ctx,dir+'/current.md')))&&visibleSessions.every(b=>isHostedCC(b)||['conflicts.md','pending.md'].every(file=>fs.existsSync(target(ctx,b.folder+'/'+file))));
   if(digest===old.digest&&needed)return {published:false,open:items.length,candidates:candidates.length,reportId:old.reportId};
   const now=Date.now(),date=day(0,now),tomorrow=day(1,now);
   const reportId=date+'-'+digest.slice(0,10);
@@ -108,13 +110,17 @@ export function report(ctx,{cat,entries,findings,queue,memory,gaps,limited,quote
   const texts={report:lines.join('\n'),pending:pendingText(items,candidates,tomorrow,queue.length,gaps.length,expiries),memory:memoryText(candidates)};
   const history=archiveChanges(ctx,folders,texts,old);
   for(const [key,text] of Object.entries(texts))set(ctx,folders[key]+'/current.md',text);
+  const hosted=[];
   for(const b of visibleSessions){
     const own=x=>x.refs.some(r=>r.session===b.key);
     const relevant=items.filter(own);
     const ownCandidates=candidates.filter(x=>x.scope==='session-'+b.key);
-    set(ctx,b.folder+'/conflicts.md',conflictText(relevant,date,'本对话冲突').join('\n'));
-    set(ctx,b.folder+'/pending.md',pendingText(relevant,ownCandidates,tomorrow,queue.filter(own).length,0,expiries.filter(x=>entries[x.id]?.session===b.key)));
+    const files={'conflicts.md':conflictText(relevant,date,'本对话冲突').join('\n'),
+      'pending.md':pendingText(relevant,ownCandidates,tomorrow,queue.filter(own).length,0,expiries.filter(x=>entries[x.id]?.session===b.key))};
+    if(isHostedCC(b))hosted.push({...identity(b),files});
+    else for(const [name,text] of Object.entries(files))set(ctx,b.folder+'/'+name,text);
   }
+  if(!localOnly&&hosted.length)operate(ctx,'report',hosted);
   set(ctx,prefix+'memory/index.json',{schema:1,items:candidates});
   set(ctx,state,{digest,reportId,history});
   return {published:true,open:items.length,candidates:candidates.length,reportId};

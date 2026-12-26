@@ -159,8 +159,12 @@ export function publishLearning(ctx,batch,memory,quote){
   set(ctx,prefix+'memory/对话经验与外置记忆.md',lines.join('\n'));
 }
 
+import {isCCFolder} from './cc-location.mjs';
 export function learningRows(sources,base){
   const table=['## 对话接入情况（'+sources.length+'）','','| 对话与待处理项 | 最近巩固状态 | 已检查记录 | 保留证据 | 待判断位置 |','|---|---|---:|---:|---:|'];
-  for(const s of sources)table.push('| ['+s.name+']('+base+s.folder+'/pending.md) | '+s.status+' | '+s.records+' | '+s.signals+' | '+s.review+' |');
+  for(const s of sources){
+    const link=isCCFolder(s.folder)?s.name+'（CC 服务器）':'['+s.name+']('+base+s.folder+'/pending.md)';
+    table.push('| '+link+' | '+s.status+' | '+s.records+' | '+s.signals+' | '+s.review+' |');
+  }
   return table;
 }

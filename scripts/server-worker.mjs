@@ -32,6 +32,29 @@ export function readServer({fs,path,root,hash,extract},job){
     if(item.plugin&&!pluginReady)continue;
     try{
       const file=location(rel),before=stat(file);
+      if(item.cc){
+        const {key,label}=item.cc;
+        const base='.claude/rule-center/conversations/'+key+'/';
+        const expected={'对话规则':['','RULES.md'],'记忆':['-M','memory.md'],'记忆收件箱':['-I','inbox.md']}[item.kind];
+        if(!/^[a-f0-9]{20}$/.test(key)||!expected||rel!==base+expected[1]||id!=='C-'+key+expected[0])continue;
+        const meta=location(base+'scope.json'),s=stat(meta);
+        if(!s.isFile()||s.nlink!==1n||s.size>16384n||s.uid!==before.uid||s.uid!==stat(root).uid)continue;
+        const handle=fs.openSync(meta,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0)|(fs.constants.O_NONBLOCK||0));
+        let spec;
+        try{
+          const ok=()=>{const seen=fs.fstatSync(handle,{bigint:true});return seen.isFile()&&seen.nlink===1n&&seen.dev===s.dev&&stamp(seen)===stamp(s)};
+          if(!ok())continue;
+          const buf=Buffer.alloc(Number(s.size));
+          let pos=0;
+          while(pos<buf.length){
+            const n=fs.readSync(handle,buf,pos,buf.length-pos,null);if(!n)break;pos+=n;
+          }
+          if(pos!==buf.length||!ok())continue;
+          spec=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buf));
+        }finally{fs.closeSync(handle)}
+        if(spec.schema!==1||spec.platform!=='claude'||spec.key!==key||spec.label!==label||
+           spec.scope!==(item.scope==='quote'?'quote':'general')||stamp(stat(meta))!==stamp(s))continue;
+      }
       if(id==='M01'){
         if(before.isDirectory()){
           row.mdCount=fs.readdirSync(file,{withFileTypes:true}).filter(d=>d.isFile()&&/\.md$/i.test(d.name)).length;
@@ -69,7 +92,7 @@ export function readServer({fs,path,root,hash,extract},job){
           const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
           let excluded=0;
           const text=raw.split(/\r?\n/).map(line=>{
-            if(/报价|乘客|乘机|旅客|护照|证件号|(?:^|[^a-z])(?:quote|inquiry-quote)(?:$|[^a-z])/i.test(line)){
+            if(/乘客|乘机|旅客|护照|证件号/.test(line)||!(item.cc&&item.scope==='quote')&&/报价|(?:^|[^a-z])(?:quote|inquiry-quote)(?:$|[^a-z])/i.test(line)){
               excluded++;return '';
             }
             return line;

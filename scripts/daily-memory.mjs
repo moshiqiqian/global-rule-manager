@@ -1,4 +1,5 @@
 import {get,main,parse,paths,set} from './core.mjs';
+import {finish as reportMaintenance} from './alerts.mjs';
 import {scan} from './scan-conflicts.mjs';
 import {periodStatus} from './cadence.mjs';
 import {dailyPermit,hostThread,managerPolicy,requireManager} from './access.mjs';
@@ -80,6 +81,7 @@ export function runDaily(ctx,run=scan){
     else Object.assign(event,managerPolicy(ctx)?.daily?processBoth(ctx,run,true):
       runDomain(ctx,run,false,true,started+8*60*1000));
   }catch{ /* 故障只记录状态，不写入来源原文。 */ }
+  Object.assign(event,reportMaintenance(ctx,event,dailyPermit));
   event.finishedAt=new Date().toISOString();
   set(ctx,'state/daily-run.json',event);
   return event;

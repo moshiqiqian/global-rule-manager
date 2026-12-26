@@ -3,6 +3,7 @@ import {forgetTarget} from './session-cleanup.mjs';
 import {requireManager} from './access.mjs';
 import {listSessions,publishManagement} from './management-index.mjs';
 import {refreshManaged} from './managed-registry.mjs';
+import {finish} from './alerts.mjs';
 import {processBoth} from './daily-memory.mjs';
 
 export function manage(ctx,o={}){
@@ -13,7 +14,11 @@ export function manage(ctx,o={}){
     if(result.busy)return result;
     return {...result,...publishManagement(ctx)};
   }
-  if(o.consolidate)return processBoth(ctx);
+  if(o.consolidate){
+    let event;
+    try{event=processBoth(ctx)}catch{event={outcome:'retry',reason:'error'}}
+    return finish(ctx,event);
+  }
   if(o.refresh){
     const discovery=refreshManaged(ctx);
     if(discovery.busy)return discovery;

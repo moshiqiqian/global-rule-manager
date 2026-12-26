@@ -1,4 +1,5 @@
 import {get,main,parse,paths,fail,hash,json} from './core.mjs';
+import {sessionLocator,isHostedCC,ccPath} from './cc-location.mjs';
 import {sessionTitle} from './session-identity.mjs';
 import {route} from './init-session.mjs';
 import {resolveBinding,isManager} from './access.mjs';
@@ -50,7 +51,7 @@ export function resolve(ctx,o={}){
   }
   for(const [suffix,file,name] of [['','RULES.md','对话规则'],['-M','memory.md','对话记忆']]){
     const id='C-'+b.key+suffix;
-    if(!inventory.some(s=>s.id===id))inventory.push({id,name,locator:'center:'+b.folder+'/'+file,status:'ready'});
+    if(!inventory.some(s=>s.id===id))inventory.push({id,name,locator:sessionLocator(b,file),status:'ready'});
   }
   const done=new Set(get(ctx,'global/reviews.json',{items:[]}).items.filter(r=>(r.domain||'general')===b.scope&&['resolved','dismissed','accepted-exception'].includes(r.decision)).map(r=>r.id));
   const rows=[],seen=new Set(),versions=[];
@@ -66,7 +67,10 @@ export function resolve(ctx,o={}){
     }else if(e)current=validLocal(ctx,src);
     if(lessons&&current&&src.id==='C-'+b.key+'-M'&&e.memory){
       lessons.confirmed=e.memory.approved.filter(k=>Object.hasOwn(factLabels,k)).map(k=>factLabels[k]);
-      const ok=!e.memory.needsVerification&&validLocal(ctx,{locator:'center:'+b.folder+'/inbox.md',stamp:e.memory.inboxStamp});
+      const inbox=view?.sources?.['C-'+b.key+'-I'];
+      const ok=!e.memory.needsVerification&&(isHostedCC(b)
+        ?inbox?.status==='ready'&&inbox.stamp===e.memory.inboxStamp
+        :validLocal(ctx,{locator:sessionLocator(b,'inbox.md'),stamp:e.memory.inboxStamp}));
       lessons.pendingRefresh=!ok;
       if(ok)lessons.candidates=e.memory.hints.filter(x=>!done.has(x.id)&&describeFact(x.fact)).map(x=>({
         id:x.id,summary:describeFact(x.fact),review:x.review,authorizesAction:false
@@ -91,11 +95,13 @@ export function resolve(ctx,o={}){
   const limited=!lookup.available||!!lessons?.pendingRefresh||!!references?.some(r=>!r.version)||rows.some(x=>!['已索引','上次核验'].includes(x.status))||[...remote,...ids.filter(k=>k.startsWith('P-'))].some(id=>!seen.has(id));
   const expiries=expiryState(inventory.filter(x=>seen.has(x.id))).filter(x=>applicable(x,b));
   const managed=!!o.target;
-  const contextKey=limited?null:hash(json([b.platform,b.key,b.scope,managed,ids,o.topic||'',versions,rows,overrides,issues,map,lessons,expiries,references])).slice(0,32);
+  const rulings=get(ctx,'global/rulings.json',{items:[]}).items.map(r=>r.text);
+  const contextKey=limited?null:hash(json([b.platform,b.key,b.scope,managed,ids,o.topic||'',versions,rows,overrides,issues,rulings,map,lessons,expiries,references])).slice(0,32);
   // 只有调用方确知前一份结果仍在当前上下文且显式回传标识，才省略本次重复的条目。
   // 不从历史、会话目录或其他线程恢复该标识。
   const reused=!!contextKey&&o.seen===contextKey;
-  return {session:sessionTitle(b)+'-'+b.key.slice(0,8),title:sessionTitle(b),scope:b.scope,folder:b.folder,scopeIds:ids,items:reused?[]:rows,
+  return {session:sessionTitle(b)+'-'+b.key.slice(0,8),title:sessionTitle(b),scope:b.scope,folder:isHostedCC(b)?'server:'+ccPath(b.key):b.folder,scopeIds:ids,items:reused?[]:rows,
+    ...(!reused&&rulings.length?{rulings}:{}),
     ...(references&&!reused?{quoteDocuments:references}:{}),
     ...(managed?{managed:true}:{}),...(o.management&&isManager(ctx)?{management:{access:'all-sessions',index:'management/全部对话.md',scopes:['general','quote']}}:{}),
     ...(map&&!reused?{map}:{}),...(lessons&&!reused?{lessons}:{}),overrides,issues,expiries,limited,bodyReads:0,contextKey,reused,omitted:reused?rows.length:0};

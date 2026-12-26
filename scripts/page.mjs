@@ -1,5 +1,5 @@
 // 只嵌入来源目录的公开字段。页面无需浏览器权限或后端服务。
-export function renderPage(data){
+export function renderPage(data,expanded=false){
   const payload=JSON.stringify(data).replace(/</g,'\\u003c').replace(/&/g,'\\u0026');
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -31,7 +31,7 @@ footer{font-size:13px;color:var(--muted);margin-top:20px}#empty{padding:30px}.cl
 #reviews{padding:14px 18px;margin-bottom:18px;background:#fffaf0;border:1px solid #eadbc0;border-radius:12px}summary{cursor:pointer;font-weight:600;color:#804820}.case{margin-top:13px;padding-top:12px;border-top:1px solid #eadbc0}.case p{margin:5px 0}.case button{margin:0 14px 0 0;font-size:14px}.case span{font-size:12px;color:var(--muted)}.case strong{display:block}
 </style></head><body><main>
 <header><div class="brand"><span class="stamp"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"><path d="M12 6v5M5 16v-5h14v5"/><circle cx="12" cy="4" r="2.6"/><circle cx="5" cy="19" r="2.6"/><circle cx="19" cy="19" r="2.6"/></svg></span>全局规则中心</div>
-<nav><a href="INDEX.md">总索引</a><a href="management/全部对话.md">全部对话</a><a href="management/对话规则清单.md">对话规则清单</a><a href="../通用/定时任务清单.md">定时任务清单</a><a href="reports/conflicts/current.md">冲突报告</a><a href="reports/变更与到期.md">变更与到期</a><a href="reports/pending/current.md">待处理</a><a href="memory/对话经验与外置记忆.md">对话经验与外置记忆</a><a href="memory/candidates/current.md">记忆候选</a></nav></header>
+<nav>${expanded?'<a href="reports/主动汇报.md">跨区主动汇报</a><a href="reports/CC共享记忆核验.md">CC 记忆核验</a>':''}<a href="INDEX.md">总索引</a><a href="management/全部对话.md">全部对话</a><a href="management/对话规则清单.md">对话规则清单</a><a href="../通用/定时任务清单.md">定时任务清单</a><a href="reports/conflicts/current.md">冲突报告</a><a href="reports/变更与到期.md">变更与到期</a><a href="reports/pending/current.md">待处理</a><a href="memory/对话经验与外置记忆.md">对话经验与外置记忆</a><a href="memory/candidates/current.md">记忆候选</a></nav></header>
 <section class="hero"><div><h1>规则族谱</h1><p>查看每条规则从哪里来、适用于哪些对话。</p></div><div id="stats" class="stats"></div></section>
 <p class="notice"><span id="server"></span> <a href="reports/服务器接入.md">核对服务器来源与行号</a></p>
 <details id="reviews" hidden><summary id="summary"></summary></details>
@@ -49,12 +49,12 @@ const badge=r=>make('span',r.badge,'badge '+r.status);
 const clicked=new Set(['G03','G01','G02','M01','F01','S02','C01']);
 let selected='G03',allOpen=false;
 el('server').textContent=data.server.text+data.server.details;
-for(const [name,n] of [['登记节点',rows.length],['可查技能',data.enabled+data.server.plugins],['对话',data.sessions],['待处理',data.issues??'—'],['记忆候选',data.memory??'—']]){const item=make('div',undefined,'num');item.append(make('b',n),name);el('stats').append(item)}
+for(const [name,n] of [['登记节点',rows.length],['可查技能',data.enabled+data.server.plugins],['对话',data.sessions],['普通区待复核',data.issues??'—'],['记忆候选',data.memory??'—']]){const item=make('div',undefined,'num');item.append(make('b',n),name);el('stats').append(item)}
 for(const [id,text] of data.groups)el('group').add(new Option(text,id));
 for(const [id,text] of new Map(rows.map(r=>[r.status,r.badge])))el('filter').add(new Option(text,id));
 function choose(id,open=true){selected=id;for(const p of by.get(id).anc)clicked.add(p);paint();if(open)el('detail').classList.add('open')}
 if(data.pending.length){
- el('reviews').hidden=false;el('summary').textContent='有 '+data.issues+' 项待复核，展开可追溯来源'+(data.issues>12?'（显示前 12 项）':'');
+ el('reviews').hidden=false;el('summary').textContent='普通区有 '+data.issues+' 项待复核，展开可追溯来源'+(data.issues>12?'（显示前 12 项）':'');
  for(const item of data.pending){
   const card=make('div',undefined,'case');
   card.append(make('strong',item.topic+' · '+item.kind),make('p',item.why+'。'+item.note));

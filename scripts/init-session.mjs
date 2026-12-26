@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {separated} from './cc-location.mjs';
 import {retired} from './session-identity.mjs';
 import path from 'node:path';
 import {fail,get,idFor,main,parse,paths,safeID,set,target,withLock} from './core.mjs';
@@ -23,7 +24,7 @@ export function binding(ctx,identity){
   const ptr=get(ctx,rel,null);
   if(!ptr)return null;
   if(!['报价','综合','日常','飞书综合','独立','其他'].includes(ptr.label))fail('对话绑定损坏');
-  const folder=folderFor({...identity,label:ptr.label},ptr.name);
+  const folder=folderFor({...identity,label:ptr.label},ptr.name,ctx);
   const b=get(ctx,folder+'/scope.json');
   if(b.key!==identity.key||b.platform!==identity.platform||b.label!==ptr.label||!['quote','general'].includes(b.scope)||(b.label==='报价')!==(b.scope==='quote'))fail('对话范围校验失败');
   return {...b,folder};
@@ -65,6 +66,7 @@ export function init(ctx,options={}){
       set(ctx,rel,{...before,schema:1,ids:answer.sources,local:['RULES.md','memory.md'],overrides:'global/overrides.json'});
     return answer;
   }
+  if(id.platform==='claude'&&separated(ctx))fail('请通过管理入口核验服务器主会话再建档');
   // 实际 Codex 入口只有核实主会话后才获取写锁。合成测试中心不依赖宿主数据库。
   if(id.platform==='codex'&&ctx.self!==false){
     const pin=codexSessionPin(ctx,options.session||process.env.CODEX_THREAD_ID,options.cwd);

@@ -3,13 +3,14 @@ import {fail,get,target} from './core.mjs';
 
 // 目录只允许受控名称和短号，实际标题不能决定目录、绑定和权限。
 const labels=['报价','综合','日常','飞书综合','独立','其他'];
-function baseOf(b){
+import {baseFolder} from './cc-location.mjs';
+function baseOf(b,ctx){
   if(!['codex','claude','feishu'].includes(b.platform)||!labels.includes(b.label)||!/^[0-9a-f]{20}$/.test(b.key))
     fail('对话目录标识不合法');
-  return 'conversations/'+b.platform+'/';
+  return baseFolder(ctx,b.platform)+'/';
 }
-export function folderFor(b,name){
-  const base=baseOf(b);
+export function folderFor(b,name,ctx){
+  const base=baseOf(b,ctx);
   if(name===undefined)return base+b.label+'-'+b.key;
   const match=typeof name==='string'&&name.match(/^([\p{Script=Han}a-zA-Z、]+)-([a-f0-9]{8}|[a-f0-9]{12}|[a-f0-9]{20})$/u);
   if(!match||!b.key.startsWith(match[2]))fail('档案目录与对话编号不符');
@@ -23,7 +24,7 @@ export function folderFor(b,name){
 export function newFolder(ctx,b,manager=false){
   const title=manager?'综合主对话':({lunwen:'论文',demo:'demo',home:'主目录'})[b.profile]||b.label;
   for(const length of [8,12,20]){
-    const name=title+'-'+b.key.slice(0,length),folder=folderFor(b,name);
+    const name=title+'-'+b.key.slice(0,length),folder=folderFor(b,name,ctx);
     if(!fs.existsSync(target(ctx,folder)))return folder;
     const old=get(ctx,folder+'/scope.json',null);
     if(old?.key===b.key&&old.platform===b.platform&&old.label===b.label)return folder;

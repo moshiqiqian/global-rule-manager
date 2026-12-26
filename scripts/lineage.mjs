@@ -1,5 +1,6 @@
 import path from 'node:path';
-import {get,main,paths,set,skill,withLock} from './core.mjs';
+import fs from 'node:fs';
+import {target,get,main,paths,set,skill,withLock} from './core.mjs';
 import {catalog,recordInventory,isQuoteDocument} from './catalog.mjs';
 import {renderPage} from './page.mjs';
 import {publishServer,serverSummary} from './server-report.mjs';
@@ -29,11 +30,13 @@ export function model(ctx,cat){
 }
 export function publish(ctx,cat){
   const data=model(ctx,cat);
-  const md=['# 全局规则索引','','[打开交互族谱](./规则族谱.html) · [冲突清单](./reports/conflicts/current.md) · [次日待办](./reports/pending/current.md) · [记忆候选](./memory/candidates/current.md) · [使用说明](../../工作积累/skill/global-rule-manager/references/使用与维护.md) · [交接说明](../../工作积累/skill/global-rule-manager/references/交接-全局规则管理.md)','',
+  const md=['# 全局规则索引','','[打开交互族谱](./规则族谱.html) · [普通区冲突清单](./reports/conflicts/current.md) · [次日待办](./reports/pending/current.md) · [记忆候选](./memory/candidates/current.md) · [使用说明](../../工作积累/skill/global-rule-manager/references/使用与维护.md) · [交接说明](../../工作积累/skill/global-rule-manager/references/交接-全局规则管理.md)','',
     '共有 '+data.rows.length+' 个登记节点，已绑定 '+data.sessions+' 个对话。本机可按需查阅的技能有 '+data.enabled+' 个，另有 '+data.cache+' 个仅发现文件。','',
     data.server.text+data.server.details+' [查看服务器接入明细](./reports/服务器接入.md)','',
     '[对话经验与外置记忆](./memory/对话经验与外置记忆.md) · [记忆巩固方式与周期](../../工作积累/skill/global-rule-manager/references/记忆巩固标准.md) · [检查规则有效期和插件变化](./reports/变更与到期.md)','',
     '父级表示来源或适用关系。镜像只追踪原件，跨渠道不会自动继承。同一范围内的冲突需人工决定。未连接和仅缓存的来源不标为已检查。',''];
+  const expanded=['主动汇报','CC共享记忆核验'].every(n=>fs.existsSync(target(ctx,'reports/'+n+'.md')));
+  if(expanded)md.splice(2,0,'[跨区主动汇报](./reports/主动汇报.md) · [CC 共享记忆全目录核验](./reports/CC共享记忆核验.md)','');
   const ref=cat.all.find(x=>x.id==='G03');
   if(ref?.referenceHash)md.push('桌面通用规则原件目前缺失。G03 保留[上次核验的只读版本](./通用规则与资料索引（上次核验）.md)供历史比对，不能据此取得任何授权。','');
   for(const [id,label] of data.groups){
@@ -52,7 +55,7 @@ export function publish(ctx,cat){
     '来源登记见 [sources.json](./global/sources.json)，已确认的覆盖关系见 [overrides.json](./global/overrides.json)。','');
   publishServer(ctx,cat,data.server,stateLabel);
   set(ctx,'INDEX.md',md.join('\n'));
-  set(ctx,'规则族谱.html',renderPage(data));
+  set(ctx,'规则族谱.html',renderPage(data,expanded));
   return {nodes:data.rows.length,skills:data.enabled,cacheOnly:data.cache,sessions:data.sessions,page:path.join(ctx.center,'规则族谱.html')};
 }
 export function refresh(ctx){

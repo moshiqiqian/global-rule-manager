@@ -1,3 +1,4 @@
+import {isHostedCC,ccPath} from './cc-location.mjs';
 import {get,idFor,fail,hash,json} from './core.mjs';
 
 // 仅登记审核过的名称。扩充本地清单不能使任意路径成为远程读请求。
@@ -42,11 +43,17 @@ export function projectStatus(s,view){
   let status='offline';
   if(view?.connected&&row&&['ready','group','missing','blocked'].includes(row.status))
     status=row.status;
+  // 普通区仅展示报价档案归属。是否确实完成核验由报价区自己的回执判断。
+  if(s.session&&s.platform==='claude'&&s.scope==='quote'&&(!row||status==='ready'))status='restricted';
   return {...s,status};
 }
-export function serverTargets(config){
+export function serverTargets(config,bound=[]){
   const allow=new Map(Object.entries(fixedSources));
   for(const file of memoryNames)allow.set('M-'+idFor('claude'+file),memDir+file);
   for(const s of serverPlugins(config))allow.set(s.id,s.locator.slice(7));
+  for(const b of bound.filter(isHostedCC)){
+    const root=ccPath(b.key)+'/';
+    for(const [suffix,file] of [['','RULES.md'],['-M','memory.md'],['-I','inbox.md']])allow.set('C-'+b.key+suffix,root+file);
+  }
   return allow;
 }

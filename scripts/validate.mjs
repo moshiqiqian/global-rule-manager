@@ -4,8 +4,11 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {main,paths,get,hash,target,skill,readJSON,safeID,dirEntries} from './core.mjs';
+import {isHostedCC,archiveFiles} from './cc-location.mjs';
 import {catalog} from './catalog.mjs';
 import {model} from './lineage.mjs';
+import {normalize} from './cc-review.mjs';
+import {collect} from './alerts.mjs';
 import {factLabels} from './policy.mjs';
 import {describeFact,evidenceKind} from './experience.mjs';
 import {periodStatus} from './cadence.mjs';
@@ -148,7 +151,16 @@ export function validateManaged(ctx,cat=catalog(ctx),cache=get(ctx,'state/finger
   for(const dir of cat.bound){
     if(!authorized&&dir.scope==='quote')continue;
     assert(binding(ctx,dir)?.folder===dir.folder,'会话目录与绑定不一致');
-    for(const file of ['RULES.md','sources.json','scope.json','memory.md','inbox.md','conflicts.md','pending.md'])assert(fs.existsSync(target(ctx,dir.folder+'/'+file)));
+    for(const file of archiveFiles){
+      const stored=fs.existsSync(target(ctx,dir.folder+'/'+file));
+      assert(stored===(!isHostedCC(dir)||file.endsWith('.json')),'会话文件位置与登记不符');
+    }
+    if(isHostedCC(dir)){
+      assert(!fs.existsSync(target(ctx,'conversations/claude/'+dir.folder.split('/').at(-1))),'存在重复的桌面 CC 档案');
+      const prefix=dir.scope==='quote'?'state/quote/':'';
+      const view=recentServerView(ctx,serverConfig(ctx),prefix);
+      for(const suffix of ['','-M','-I'])assert(view?.sources?.['C-'+dir.key+suffix]?.status==='ready','CC 会话资料未核验');
+    }
     const ids=get(ctx,dir.folder+'/sources.json').ids;
     if(dir.scope==='quote')assert(['Q01','Q02'].every(id=>ids.includes(id)),'报价路由不完整');
     else assert(ids.every(id=>!['Q01','Q02','S04'].includes(id)),'普通路由混入报价来源');
@@ -196,8 +208,9 @@ export function validate(ctx){
   }
   if(config){
     assert(view,'服务器登记已变更，请重新核验');
-    const allowed=serverTargets(config);
+    const allowed=serverTargets(config,catalogNow.bound);
     for(const s of inventory.filter(remoteSource)){
+      if(s.session&&s.scope==='quote')continue;
       const row=view.sources[s.id],entry=cache.entries[s.id];
       assert.equal(row.status,s.status);
       if(s.status!=='ready'){assert(!entry);continue;}
@@ -206,7 +219,26 @@ export function validate(ctx){
       if(s.parent==='S05')assert(view.pluginReady&&s.version===config.plugin.version);
       if(s.id==='G04'||s.name==='MEMORY.md')assert(!entry.rules.length&&!entry.facts.length);
     }
-    assert.equal(shape.server.ready,Object.values(cache.entries).filter(s=>s.remote).length);
+    assert.equal(shape.server.ready,Object.values(cache.entries).filter(s=>s.remote&&!s.session).length);
+  }
+  const alertsConfig=get(ctx,'global/notifications.json',null);
+  let alerts;
+  if(alertsConfig?.enabled===true&&isManager(ctx)){
+    assert(alertsConfig.channel==='windows'&&alertsConfig.ccAudit===true);
+    const last=get(ctx,'state/notifications.json'),cc=get(ctx,'state/cc-audit.json');
+    const valid=normalize(cc);
+    assert.equal(cc.files,valid.length);
+    assert.equal(cc.checked,valid.filter(r=>!r.blocked&&!r.limited).length);
+    assert.equal(Object.values(cc.categories).reduce((a,b)=>a+b,0),valid.length-cc.blocked);
+    assert(last.active.every(x=>/^(?:rule|memory|failure)-[0-9a-f]{64}$/.test(x)));
+    assert.equal(last.active.length,new Set(last.active).size);
+    const items=collect(ctx,cc.findings);
+    const ai=get(ctx,'state/semantic.json',null),reviews=get(ctx,'global/reviews.json',{items:[]}).items;
+    const pendingAI=ai?.findings.filter(x=>!reviews.some(r=>r.id===x.id))||[];
+    if(ai)checkLinks(target(ctx,'reports/AI语义复核.md'));
+    alerts={checked:cc.checked,files:cc.files,open:items.issues.length+pendingAI.length,semantic:pendingAI.length,important:items.candidates.length,
+      lastAccepted:last.lastAccepted,delivery:last.delivery,retry:last.retry};
+    for(const f of ['reports/主动汇报.md','reports/CC共享记忆核验.md','management/全部对话.md','management/对话规则清单.md'])checkLinks(target(ctx,f));
   }
   checkLinks(path.join(skill,'SKILL.md'));
   for(const file of fs.readdirSync(path.join(skill,'references')).filter(n=>n.endsWith('.md')))checkLinks(path.join(skill,'references',file));
@@ -226,6 +258,6 @@ export function validate(ctx){
   assert.equal(fs.realpathSync(installed),fs.realpathSync(path.join(skill,'SKILL.md')));
   return {ok:true,scope:'本地文件、服务器快照、路由、记忆证据、引用、隔离和离线页面静态检查',nodes,sessions:shape.sessions,tracked:summary.tracked,cacheOnly:shape.cache,open:summary.open,standaloneSkill:true,projectStartupHandlers:hooks.length,server:shape.server,pageFingerprint:hash(html).slice(0,16),
     learning:configLearning.enabled,periodDays:cadence.periodDays,trigger:cadence.trigger,task:cadence.task,
-    hosted:{bound:pins.length,processed:checkedSessions},management};
+    hosted:{bound:pins.length,processed:checkedSessions},management,...(alerts?{alerts}:{})};
 }
 main(import.meta.url,()=>validate(paths()));

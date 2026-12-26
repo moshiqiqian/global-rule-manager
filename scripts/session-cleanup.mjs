@@ -13,6 +13,8 @@ import {expiryState} from './changes.mjs';
 import {dialogueBatch,publishLearning} from './dialogue.mjs';
 
 const check=ok=>{if(!ok)fail('未能确认待移除会话的身份或文件范围');};
+import {baseFolder,isHostedCC} from './cc-location.mjs';
+import {removeCC} from './cc-store.mjs';
 const owned=['scope.json','sources.json','RULES.md','memory.md','inbox.md','pending.md','conflicts.md'];
 const matches=(s,key)=>typeof s==='string'&&s.includes(key);
 const related=(x,key)=>x.session===key||x.scope==='session-'+key||matches(x.id,key)||
@@ -128,7 +130,7 @@ export function forgetLocked(ctx,b,permit,resume=false){
   const r=withLock(ctx,sessionLock(b),()=>{
     const banned=retiredSessions(ctx),prior=banned.get(b.key);
     const name=b.folder.split('/').at(-1);
-    check(folderFor(b,name)===b.folder&&['quote','general'].includes(b.scope)&&(b.label==='报价')===(b.scope==='quote'));
+    check(folderFor(b,name,ctx)===b.folder&&['quote','general'].includes(b.scope)&&(b.label==='报价')===(b.scope==='quote'));
     if(resume)check(prior?.platform===b.platform&&prior.pending?.name===name&&prior.pending.scope===b.scope&&prior.pending.label===b.label);
     else check(!prior);
     const linked=binding(ctx,b);
@@ -138,7 +140,7 @@ export function forgetLocked(ctx,b,permit,resume=false){
     const source=fixed||managed.entries.find(x=>x.key===b.key)||b;
     check(source.platform===b.platform&&(source.scope||'general')===b.scope&&source.label===b.label);
     const folder=target(ctx,b.folder),exists=fs.existsSync(folder);
-    check(inside(target(ctx,'conversations/'+b.platform),folder)&&(exists?fs.lstatSync(folder).isDirectory():resume));
+    check(inside(target(ctx,baseFolder(ctx,b.platform)),folder)&&(exists?fs.lstatSync(folder).isDirectory():resume));
     const files=exists?fs.readdirSync(folder):[];
     check(files.every(n=>owned.includes(n))&&(files.includes('scope.json')||resume&&files.length===0));
     if(files.length){
@@ -163,6 +165,7 @@ export function forgetLocked(ctx,b,permit,resume=false){
     };
     check(banned.size<4096||resume);
     if(!resume)save({...marker,pending:{label:b.label,scope:b.scope,name}});
+    if(isHostedCC(b))removeCC(ctx,b);
     const ledger='state/client-roster.json',snapshot=get(ctx,ledger,null);
     if(snapshot){snapshot.entries=snapshot.entries.filter(p=>p.key!==b.key);set(ctx,ledger,snapshot);}
     managed.entries=managed.entries.filter(x=>x.key!==b.key);
@@ -189,7 +192,7 @@ export function resumeCleanup(ctx,permit){
   for(const {platform,key,pending} of retiredSessions(ctx).values()){
     if(!pending)continue;
     const b={platform,key,label:pending.label,scope:pending.scope};
-    b.folder=folderFor(b,pending.name);
+    b.folder=folderFor(b,pending.name,ctx);
     completed.push({...forgetLocked(ctx,b,permit,true),key});
   }
   return completed;

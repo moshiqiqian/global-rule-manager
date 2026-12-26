@@ -1,4 +1,6 @@
 import {ensure,fail,get,main,parse,paths,set,withLock} from './core.mjs';
+import {isCCFolder} from './cc-location.mjs';
+import {identity as ccIdentity,operate} from './cc-store.mjs';
 import {binding,route} from './init-session.mjs';
 import {newFolder,pointerFor,sessionLock} from './session-folders.mjs';
 import {retired} from './session-identity.mjs';
@@ -22,14 +24,22 @@ export function register(ctx,p){
     const {b,folder}=validateFolder(ctx,p);
     if(b)return {created:false};
     const identity={schema:1,platform:p.platform,key:p.key,scope:p.scope||'general',label:p.label};
-    const ids=route(ctx,identity);
+    const ids=route(ctx,identity),files={},remote=isCCFolder(folder);
+    const spec={...identity,createdAt:new Date().toISOString()};
+    const sources={schema:1,ids,local:['RULES.md','memory.md'],overrides:'global/overrides.json'};
     for(const [name,title] of [['RULES','对话专属规则'],['memory','已确认的对话记忆'],['inbox','记忆候选输入'],
       ['conflicts','对话冲突'],['pending','对话待处理项']]){
       const note=['conflicts','pending'].includes(name)?'尚未扫描。\n':'';
-      set(ctx,folder+'/'+name+'.md','# '+title+'\n\n'+note,true);
+      files[name+'.md']='# '+title+'\n\n'+note;
+      if(!remote)set(ctx,folder+'/'+name+'.md',files[name+'.md'],true);
     }
-    set(ctx,folder+'/sources.json',{schema:1,ids,local:['RULES.md','memory.md'],overrides:'global/overrides.json'},true);
-    set(ctx,folder+'/scope.json',{...identity,createdAt:new Date().toISOString()},true);
+    if(remote){
+      files['scope.json']=JSON.stringify(spec,null,2)+'\n';
+      files['sources.json']=JSON.stringify(sources,null,2)+'\n';
+      operate(ctx,'create',[{...ccIdentity(spec),files}]);
+    }
+    set(ctx,folder+'/sources.json',sources,true);
+    set(ctx,folder+'/scope.json',spec,true);
     set(ctx,'state/bindings/'+p.platform+'/'+p.key+'.json',pointerFor(p,folder),true);
     return {created:true};
   });

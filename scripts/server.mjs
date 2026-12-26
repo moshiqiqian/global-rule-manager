@@ -110,8 +110,9 @@ function validatedResult(row,item){
     return pin;
   });
   const facts=row.facts.map(f=>{
-    check(item.kind==='记忆'&&typeof f.fact==='string'&&Object.hasOwn(factLabels,f.fact)&&lineNo(f.line)&&f.approved===true);
-    return {fact:f.fact,line:f.line,approved:true};
+    const approved=item.kind==='记忆';
+    check((approved||item.cc&&item.kind==='记忆收件箱')&&typeof f.fact==='string'&&Object.hasOwn(factLabels,f.fact)&&lineNo(f.line)&&f.approved===approved);
+    return {fact:f.fact,line:f.line,approved};
   });
   const dates=row.expiries??[];
   check(Array.isArray(dates)&&dates.length<=80);
@@ -154,12 +155,14 @@ export function decodeResponse(data,job){
 export function remoteBatch(ctx,cat,progress,opts,parserVersion,hostedPlans=[]){
   const config=serverConfig(ctx);
   if(!config)return null;
-  const allow=serverTargets(config),verified=new Set(opts.verify?progress.verified||[]:[]);
-  const allowed=cat.all.filter(s=>remoteSource(s)&&s.scope!=='quote'&&allow.get(s.id)===s.locator.slice(7));
+  const sameDomain=s=>s.session?(s.scope==='quote')===!!opts.quote:s.scope!=='quote';
+  const allow=serverTargets(config,cat.bound),verified=new Set(opts.verify?progress.verified||[]:[]);
+  const allowed=cat.all.filter(s=>remoteSource(s)&&sameDomain(s)&&allow.get(s.id)===s.locator.slice(7));
   const items=allowed.map(s=>{
     const prev=progress.entries[s.id];
     const item={id:s.id,rel:allow.get(s.id),kind:s.kind,scope:s.scope,plugin:s.parent==='S05',verify:!!opts.verify&&!verified.has(s.id)};
-    if(prev?.remote===true&&prev.parser===parserVersion&&prev.meta===hash(json({...s,status:'ready'}))&&matches(prev.hash,hex)&&matches(prev.stamp,stampPattern)){
+    if(s.session)item.cc={key:s.session,label:s.label};
+    if(prev?.remote===true&&prev.parser===parserVersion&&prev.meta===hash(json({...s,status:s.scope==='quote'?'restricted':'ready'}))&&matches(prev.hash,hex)&&matches(prev.stamp,stampPattern)){
       item.stamp=prev.stamp;item.hash=prev.hash;
     }
     return item;
@@ -181,7 +184,7 @@ export function remoteBatch(ctx,cat,progress,opts,parserVersion,hostedPlans=[]){
   const view={schema:1,key:serverKey(ctx,config),connected,pluginReady,status,sources,checkedAt:new Date().toISOString(),lastSuccess:prior?.lastSuccess||null};
   let ready=0,blocked=0,mdCount=null,pending=0;
   for(const s of cat.all){
-    if(!remoteSource(s))continue;
+    if(!remoteSource(s)||!sameDomain(s))continue;
     const row=rows.get(s.id);
     const info=sources[s.id]={status:row?.status||(connected?'blocked':'offline')};
     if(row?.status==='ready'){info.stamp=row.stamp;ready++;}

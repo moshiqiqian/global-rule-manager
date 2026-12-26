@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {baseFolder,sessionLocator} from './cc-location.mjs';
 import {sessionTitle,platformName} from './session-identity.mjs';
 import {folderFor} from './session-folders.mjs';
 import path from 'node:path';
@@ -29,7 +30,7 @@ export function bootstrap(ctx){
   set(ctx,'global/dialogue.json',{schema:1,enabled:false},true);
   set(ctx,'global/consolidation.json',{schema:1,timezone:'Asia/Shanghai',periodDays:1,localTime:'00:00',anchorDate:day(1)},true);
   set(ctx,'global/memory-allowlist.json',{schema:1,claude:['MEMORY.md'],codex:[]},true);
-  for(const rel of ['conversations/codex','conversations/claude','conversations/feishu','state/locks','state/bindings','reports/conflicts','reports/pending','plugins','memory/candidates'])
+  for(const rel of ['conversations/codex',baseFolder(ctx,'claude'),'conversations/feishu','state/locks','state/bindings','reports/conflicts','reports/pending','plugins','memory/candidates'])
     fs.mkdirSync(target(ctx,rel),{recursive:true});
 }
 export function fileOf(ctx,source){
@@ -99,13 +100,13 @@ function plugins(ctx,inventory){
 export function sessions(ctx){
   const found=[];
   for(const platform of ['codex','claude','feishu']){
-    const base='conversations/'+platform;
+    const base=baseFolder(ctx,platform);
     for(const dir of dirEntries(target(ctx,base))){
       if(!dir.isDirectory()||dir.isSymbolicLink()||!/^[\p{Script=Han}a-zA-Z、]+-[0-9a-f]{8,20}$/u.test(dir.name))continue;
       const folder=base+'/'+dir.name;
       const o=get(ctx,folder+'/scope.json',null);
       if(!o)continue;
-      if(o.platform!==platform||!['general','quote'].includes(o.scope)||folderFor(o,dir.name)!==folder||
+      if(o.platform!==platform||!['general','quote'].includes(o.scope)||folderFor(o,dir.name,ctx)!==folder||
          (o.label==='报价')!==(o.scope==='quote'))fail('对话范围记录不合法');
       found.push({...o,folder});
     }
@@ -145,7 +146,7 @@ export function catalog(ctx){
     const id='C-'+b.key;
     const desc={platform:b.platform,session:b.key,scope:b.scope==='quote'?'quote':'session',label:b.label,group:'sessions',relation:'对话独有',name:platformName[b.platform]+' · '+sessionTitle(b)};
     for(const [suffix,file,kind] of [['','RULES.md','对话规则'],['-M','memory.md','记忆'],['-I','inbox.md','记忆收件箱']]){
-      sources.push(probe(ctx,{...desc,id:id+suffix,parent:suffix?id:'C01',kind,locator:'center:'+b.folder+'/'+file,name:desc.name+(suffix?' / '+kind:'')}));
+      sources.push(probe(ctx,{...desc,id:id+suffix,parent:suffix?id:'C01',kind,locator:sessionLocator(b,file),name:desc.name+(suffix?' / '+kind:'')}));
     }
   }
   const view=recentServerView(ctx,config);

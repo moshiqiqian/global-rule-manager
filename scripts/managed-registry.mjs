@@ -15,6 +15,8 @@ import {readRoster} from './session-roster.mjs';
 import {binding} from './init-session.mjs';
 import {sendProgram,liveRoster} from './server.mjs';
 
+import {isHostedCC} from './cc-location.mjs';
+import {identity,operate} from './cc-store.mjs';
 const registry='global/managed-sessions.json';
 const clean=p=>p?.platform==='codex'?normalizeCodexPin(p):p?.platform==='claude'?normalizeClaudePin(p):normalizeFeishuPin(p);
 const check=ok=>{if(!ok)fail('受管理会话的身份或范围未通过校验');};
@@ -137,6 +139,7 @@ export function refreshManaged(ctx,permit){
       if(!title||title===b.title)continue;
       const rel=b.folder+'/scope.json',scope=get(ctx,rel);
       try{sessionTitle({...scope,title});}catch{continue;}
+      if(isHostedCC(b))operate(ctx,'rename',[{...identity(b),title}]);
       set(ctx,rel,{...scope,title});
     }
     const count=platform=>current.filter(p=>p.platform===platform).length;
