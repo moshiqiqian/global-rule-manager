@@ -1,3 +1,4 @@
+import {syncGroupIndex} from './group-index.mjs';
 import {publishArticleIndexes,articleNavigation} from './article-index.mjs';
 import {ccEntries,publishCCEntries} from '../claude/cc-entries.mjs';
 import {externalLink} from '../engine/external-paths.mjs';
@@ -69,6 +70,7 @@ function ruleStatus(ctx,row){
 export function publishManagement(ctx,permit){
   return withLock(ctx,'maintenance',()=>{
     const {rows,...summary}=inventory(ctx,permit);
+    const groups=syncGroupIndex(ctx);
     publishCCEntries(ctx,rows);
     const articles=publishArticleIndexes(ctx,rows);
     const publicRows=[];
@@ -96,6 +98,7 @@ export function publishManagement(ctx,permit){
       md.push('');rules.push('');
     }
     for(const doc of [md,rules]){
+      if(groups.length)doc.push('[主从对话、共享经验与回传](./主从对话.md)','');
       doc.push(...articleNavigation(articles));
       if(rows.some(x=>x.serverFolder))doc.push('[Claude 服务器档案](../'+ccEntries+')中的规则、记忆、收件箱及报告保留在服务器。进入对应 CC 对话，运行 /global-rule-manager 当前会话 即可查阅已确认内容。','');
       doc.push('## 通用资料','','- '+tasks+'涵盖服务器、Windows 和 Claude 云端的任务登记。任务变动时更新同一份原件。','- [通用规则来源与状态](../INDEX.md) · [服务器来源核验](../reports/服务器接入.md)',
@@ -114,6 +117,6 @@ export function publishManagement(ctx,permit){
         if(start>=0&&end>start)set(ctx,report,prior.slice(0,start)+learningRows(publicRows,'../').join('\n')+prior.slice(end));
       }
     }
-    return {...summary,articles};
+    return {...summary,articles,...(groups.length?{groups}:{})};
   });
 }

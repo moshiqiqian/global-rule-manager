@@ -1,9 +1,10 @@
+import {extraIds,extraScopes} from '../sessions/groups.mjs';
 import {devScope,devMember,devIds} from '../engine/dev-quality.mjs';
 import {factPolicy,secrets} from '../engine/policy.mjs';
 import {describeFact,learnUserMessage} from '../engine/experience.mjs';
 import {isQuoteDocument} from '../catalog/catalog.mjs';
 
-const core=[...devIds,'G03','G01','G02','G04','F01','Q01','Q02'];
+const core=[...extraIds,...devIds,'G03','G01','G02','G04','F01','Q01','Q02'];
 export function isExternal(source){
   return core.includes(source.id)||source.id.startsWith('A-')||source.kind==='记忆'&&!source.session;
 }
@@ -28,6 +29,7 @@ export function externalHints(s,text){
   return results;
 }
 function applies(s,b){
+  if(extraScopes.includes(s))return !!b.groupRoles?.[s];
   if(s===devScope)return devMember(b);
   if(s==='quote')return b.scope==='quote';
   if(s==='feishu')return b.platform==='feishu';
@@ -37,7 +39,7 @@ function applies(s,b){
   return ['common','session'].includes(s);
 }
 export function externalCatalog(cat,entries,quote){
-  return cat.all.filter(s=>isExternal(s)&&!s.session&&(!quote||s.scope!==devScope)).map(s=>{
+  return cat.all.filter(s=>isExternal(s)&&!s.session&&(!quote||s.scope!==devScope&&!extraScopes.includes(s.scope))).map(s=>{
     const limited=s.scope==='quote'&&!quote;
     return {id:s.id,name:s.name,scope:s.scope,mirror:s.kind==='镜像',
       state:isQuoteDocument(s.id)?'所有对话可按需查阅，报价对话维护 · '+(limited?'由报价任务核对':entries[s.id]?'已核验':'本次未核验'):

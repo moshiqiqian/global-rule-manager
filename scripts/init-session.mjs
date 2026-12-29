@@ -1,3 +1,4 @@
+import {extraScopes,definitions,grouped,groupRoster,groupHint} from './sessions/groups.mjs';
 import {devMember,devIds,devHint} from './engine/dev-quality.mjs';
 import fs from 'node:fs';
 import {separated} from './claude/cc-location.mjs';
@@ -21,7 +22,7 @@ export function identify(ctx,{platform='codex',session,cwd=process.cwd(),scope,c
   const label=quote?'报价':platform==='feishu'?(channel||'独立'):isWithin('综合')?'综合':'其他';
   return {schema:1,platform,key:idFor(platform+'\0'+thread),scope:quote?'quote':'general',label};
 }
-export function binding(ctx,identity){
+export function binding(ctx,identity,event={}){
   const rel='state/bindings/'+identity.platform+'/'+identity.key+'.json';
   const ptr=get(ctx,rel,null);
   if(!ptr)return null;
@@ -29,7 +30,11 @@ export function binding(ctx,identity){
   const folder=folderFor({key:identity.key,platform:identity.platform,label:ptr.label,title:ptr.title,section:ptr.section},ptr.name,ctx);
   const b=get(ctx,folder+'/scope.json');
   if(folderFor(b,ptr.name,ctx)!==folder||b.key!==identity.key||b.platform!==identity.platform||b.label!==ptr.label||!['quote','general'].includes(b.scope)||(b.label==='报价')!==(b.scope==='quote'))fail('对话范围校验失败');
-  return {...b,folder};
+  const roster=b.platform==='codex'?groupRoster(ctx):null;
+  const thread=event.session||process.env.CODEX_THREAD_ID;
+  const candidate=roster&&!roster.pins.has(b.key)&&!roster.skip.has(b.key)&&ctx.self!==false&&thread&&
+    idFor('codex\0'+thread)===b.key?codexSessionPin(ctx,thread,event.cwd):null;
+  return grouped({...b,folder},roster,candidate);
 }
 export function route(ctx,b,skillNames=[],management=false){
   const r=get(ctx,'global/routes.json');
@@ -37,6 +42,7 @@ export function route(ctx,b,skillNames=[],management=false){
   const ids=[...r.common,...r[b.platform],...r.session];
   if(b.scope==='quote')ids.push(...r.quote);
   if(devMember(b))ids.push(...devIds);
+  for(const team of extraScopes)if(b.groupRoles?.[team])ids.push(...definitions[team].ids);
   if(management)ids.push(...r.management);
   if(skillNames.length){
     const list=get(ctx,'global/skills.json',[]);
@@ -50,29 +56,33 @@ export function route(ctx,b,skillNames=[],management=false){
   if(ids.some(id=>!safeID(id))||ids.length>80)fail('路由条目异常');
   if(b.scope!=='quote'&&ids.some(x=>['Q01','Q02','S04'].includes(x)))fail('禁止跨范围引入报价来源');
   if(!devMember(b)&&ids.some(x=>devIds.includes(x)))fail('共享来源与已绑定会话不符');
+  for(const team of extraScopes)if(!b.groupRoles?.[team]&&definitions[team].ids.some(id=>ids.includes(id)))fail('共用原件不属于当前组');
   return [...new Set(ids)];
 }
 export function init(ctx,options={}){
   const start=performance.now(),id=identify(ctx,options);
   if(retired(ctx,id))return {created:false,deferred:true,retired:true,platform:id.platform,ruleBodyReads:0,text:'此对话的旧档案已从规则中心移除。'};
-  const existing=binding(ctx,id);
+  const existing=binding(ctx,id,options);
   if(existing&&options.scope&&existing.scope!==id.scope)fail('已绑定的会话范围与请求不符');
   function result(b,created){
     const sources=route(ctx,b);
-    const text='规则索引 '+b.platform+' / '+b.label+' / '+b.key.slice(0,8)+'。适用来源 '+sources.join('、')+'。需要核对时调用 $global-rule-manager，仅查当前范围。'+(devMember(b)?devHint:'');
+    const text='规则索引 '+b.platform+' / '+b.label+' / '+b.key.slice(0,8)+'。适用来源 '+sources.join('、')+'。需要核对时调用 $global-rule-manager，仅查当前范围。'+(devMember(b)?devHint:'')+groupHint(b);
     return {created,platform:b.platform,key:b.key,label:b.label,scope:b.scope,folder:b.folder,sources,text,ruleBodyReads:0,durationMs:+(performance.now()-start).toFixed(2)};
   }
   if(existing){
     const answer=result(existing,false);
     const rel=existing.folder+'/sources.json';
     const before=get(ctx,rel,null);
-    if(!before||JSON.stringify(before.ids)!==JSON.stringify(answer.sources)||!before.local)
-      set(ctx,rel,{...before,schema:1,ids:answer.sources,local:['RULES.md','memory.md'],overrides:'global/overrides.json'});
+    const groupDocs=existing.groupRoles?Object.keys(existing.groupRoles):undefined;
+    if(!before||JSON.stringify(before.ids)!==JSON.stringify(answer.sources)||!before.local||
+      JSON.stringify(before.groupDocs)!==JSON.stringify(groupDocs))
+      set(ctx,rel,{...before,schema:1,ids:answer.sources,groupDocs,local:['RULES.md','memory.md'],overrides:'global/overrides.json'});
     return answer;
   }
   if(id.platform==='feishu'&&ctx.self!==false)fail('请通过已核验的飞书连接器登记新频道');
   if(id.platform==='claude'&&separated(ctx))fail('请通过管理入口核验服务器主会话再建档');
   // 实际 Codex 入口只有核实主会话后才获取写锁。合成测试中心不依赖宿主数据库。
+  let verified;
   if(id.platform==='codex'&&ctx.self!==false){
     const pin=codexSessionPin(ctx,options.session||process.env.CODEX_THREAD_ID,options.cwd);
     if(!pin||pin.key!==id.key){
@@ -80,15 +90,16 @@ export function init(ctx,options={}){
       return {created:false,deferred:true,platform:id.platform,text,ruleBodyReads:0,durationMs:+(performance.now()-start).toFixed(2)};
     }
     if(options.scope&&options.scope!==pin.scope)fail('请求范围与已核验的主会话不符');
+    verified=pin;
     id.scope=pin.scope;id.label=pin.label;
     // 只有第一次建档才核实名册中的当前标题。旧会话启动仍只读取自身绑定。
     Object.assign(id,placement(pin,readNames(ctx,[pin]).get(id.key)));
   }
   return withLock(ctx,sessionLock(id),()=>{
-    const prior=binding(ctx,id);
+    const prior=binding(ctx,id,options);
     if(prior)return result(prior,false);
     const folder=newFolder(ctx,id);
-    const b={...id,folder};
+    const b=grouped({...id,folder},id.platform==='codex'?groupRoster(ctx):null,verified);
     const summary=result(b,true);
     const manifest=folder+'/scope.json';
     if(fs.existsSync(target(ctx,manifest))){
@@ -100,7 +111,7 @@ export function init(ctx,options={}){
     set(ctx,folder+'/inbox.md','# 记忆候选输入\n\n',true);
     set(ctx,folder+'/conflicts.md','# 对话冲突\n\n尚未扫描。\n',true);
     set(ctx,folder+'/pending.md','# 对话待处理项\n\n尚未扫描。\n',true);
-    set(ctx,folder+'/sources.json',{schema:1,ids:summary.sources,local:['RULES.md','memory.md'],overrides:'global/overrides.json'},true);
+    set(ctx,folder+'/sources.json',{schema:1,ids:summary.sources,...(b.groupRoles?{groupDocs:Object.keys(b.groupRoles)}:{}),local:['RULES.md','memory.md'],overrides:'global/overrides.json'},true);
     set(ctx,manifest,{...id,createdAt:new Date().toISOString()},true);
     set(ctx,'state/bindings/'+id.platform+'/'+id.key+'.json',pointerFor(id,folder),true);
     return summary;

@@ -1,3 +1,5 @@
+import {publishDomain} from '../memory/group-sync.mjs';
+import {extraScopes,extraSource} from '../sessions/groups.mjs';
 import {devScope,devMember,devIds} from '../engine/dev-quality.mjs';
 import {get,set,target,hash,json,safeID,fail} from '../engine/core.mjs';
 import fs from 'node:fs';
@@ -26,7 +28,7 @@ export function buildLookups(ctx,{cat,entries,findings,quote,candidates=[],pendi
   }
   for(const s of cat.all){
     if(!s.locator||s.status==='cache'||s.kind==='记忆收件箱'||s.kind==='镜像'||s.kind==='记忆目录')continue;
-    if(s.scope==='quote'&&!quote||quote&&(s.session&&s.scope!=='quote'||s.scope==='general-project'||s.scope===devScope))continue;
+    if(s.scope==='quote'&&!quote||quote&&(s.session&&s.scope!=='quote'||s.scope==='general-project'||s.scope===devScope||extraScopes.includes(s.scope)))continue;
     const group=s.session?'C-'+s.session:s.plugin||s.id;
     if(!s.session&&!s.id.startsWith('P-')&&!['G01','G02','G03','H01','S02','Q01','Q02','F01'].includes(s.id)){
       (relations[s.scope]??=[]).push(s.id);
@@ -55,6 +57,7 @@ export function buildLookups(ctx,{cat,entries,findings,quote,candidates=[],pendi
     if(fs.existsSync(f)&&hash(fs.readFileSync(f))===digest)fs.unlinkSync(f);
   }
   set(ctx,manifest,{schema:1,relations,hashes});
+  publishDomain(ctx,{bound:cat.bound,entries,candidates,pending,quote});
 }
 export function loadLookups(ctx,b,ids){
   const prefix=b.scope==='quote'?'state/quote/':'';
@@ -71,6 +74,8 @@ export function loadLookups(ctx,b,ids){
     const group=get(ctx,base+key+'.json');
     if(hash(json(group))!==saved.hashes[key])fail('查阅索引不一致，请重新扫描');
     for(const item of group){
+      const team=extraSource(item.id);
+      if((team||extraScopes.includes(item.scope))&&(!team||item.scope!==team||!b.groupRoles?.[team]))fail('组内原件超出当前会话范围');
       if((devIds.includes(item.id)||item.scope===devScope)&&!devMember(b))fail('开发与质检来源不属于当前对话');
       if(item.id.startsWith('C-')&&key!=='C-'+b.key)fail('对话来源不匹配');
       if(item.scope==='quote'&&b.scope!=='quote')fail('普通会话索引异常混入报价业务缓存，请重新扫描');

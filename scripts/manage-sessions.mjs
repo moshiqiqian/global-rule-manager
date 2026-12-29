@@ -9,7 +9,7 @@ import {processBoth} from './daily-memory.mjs';
 export function manage(ctx,o={}){
   ensure(ctx);requireManager(ctx);
   if(Object.keys(o).length>1)fail('一次只执行一项管理操作');
-  if(o.articles)return publishManagement(ctx);
+  if(o.articles||o['sync-groups'])return publishManagement(ctx);
   if(o.remove!==undefined){
     const result=forgetTarget(ctx,o.remove);
     if(result.busy)return result;
@@ -28,7 +28,7 @@ export function manage(ctx,o={}){
   return listSessions(ctx);
 }
 main(import.meta.url,()=>{
-  const result=manage(paths(),parse(undefined,['list','refresh','consolidate','articles'],['remove']));
+  const result=manage(paths(),parse(undefined,['list','refresh','consolidate','articles','sync-groups'],['remove']));
   if(result.busy||result.outcome==='retry'||result.discovery?.missing)process.exitCode=1;
   return result;
 });

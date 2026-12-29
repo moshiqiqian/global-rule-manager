@@ -20,7 +20,7 @@ export function model(ctx,cat){
       links.unshift(cursor.id);
     }
     const shared=isQuoteDocument(s.id);
-    const scope=shared?'所有对话按需查阅':scopes[s.scope]||({plugin:'按指定技能加载','desktop-skill':'桌面自建技能','general-project':'综合项目',[devScope]:'Codex 开发与质检'})[s.scope]||'限当前范围';
+    const scope=shared?'所有对话按需查阅':scopes[s.scope]||({plugin:'按指定技能加载','desktop-skill':'桌面自建技能','general-project':'综合项目',coordination:'Codex 综合管理组',testing:'Codex 测试组',[devScope]:'Codex 开发与质检组'})[s.scope]||'限当前范围';
     const loc=s.locator||'';
     const pos=loc.replace(/^server:/,'服务器 · ~/').replace(/^desktop:/,'桌面 · ').replace(/^codex:/,'Codex · ~/').replace(/^center:/,'规则中心 · ').replace(/^project:/,'工作区 · ').replace(/^native:/,'本机内置 · ').replace(/^skill:/,'本技能 · ');
     const status=(shared||s.session)&&s.status==='restricted'?'ready':s.status;

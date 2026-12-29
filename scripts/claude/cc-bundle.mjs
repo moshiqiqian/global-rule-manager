@@ -16,7 +16,9 @@ export function ccBundle(){
   for(const f of ['cc-review.mjs','cc-memory-worker.mjs'])
     files['lib/'+f]=read('scripts/claude/'+f).replaceAll("from '../engine/","from './");
   files['lib/policy.mjs']=sharedPolicy();
-  files['lib/compare.mjs']=read('scripts/engine/compare.mjs');
+  // 本机项目组只影响 Codex，CC 端仍使用原来的共享范围。
+  files['lib/compare.mjs']=read('scripts/engine/compare.mjs')
+    .replace(/^  \/\/ desktop-groups-start\r?\n[^]*?^  \/\/ desktop-groups-end\r?\n/m,'');
   return files;
 }
 export const manifest=()=>Object.fromEntries(Object.entries(ccBundle()).map(([k,v])=>[k,hash(v)]));

@@ -1,3 +1,4 @@
+import {extraScopes} from './sessions/groups.mjs';
 import {devScope} from './engine/dev-quality.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,7 +23,7 @@ const parserVersion=8;
 function signature(st){return [String(st.mtimeNs),String(st.ctimeNs),String(st.size),String(st.ino)].join('/');}
 function inDomain(s,quote){
   if(s.scope==='quote')return quote;
-  if(quote&&(s.session||s.scope==='general-project'||s.scope===devScope))return false;
+  if(quote&&(s.session||s.scope==='general-project'||s.scope===devScope||extraScopes.includes(s.scope)))return false;
   return true;
 }
 function enabled(s,quote){

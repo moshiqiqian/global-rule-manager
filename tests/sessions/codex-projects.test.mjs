@@ -5,7 +5,7 @@ import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
-import {discoverCodex,normalizeCodexPin,verifyCodexProject} from '../../scripts/sessions/codex-projects.mjs';
+import {codexSessionPin,discoverCodex,normalizeCodexPin,verifyCodexProject} from '../../scripts/sessions/codex-projects.mjs';
 import {idFor,set} from '../../scripts/engine/core.mjs';
 import {init,hook} from '../../scripts/init-session.mjs';
 import {resolveBinding} from '../../scripts/catalog/access.mjs';
@@ -182,6 +182,20 @@ function startupLab(t){
   const tree=()=>fs.readdirSync(ctx.center,{recursive:true}).sort();
   return {...f,event,tree};
 }
+test('当日未入册的组员恢复时只认已匹配宿主的当前会话，目录不符时不下发',t=>{
+  const {ctx,add,close,event}=startupLab(t);
+  const owner=add('综合'),child=add('开发');
+  close();
+  hook(ctx,event(owner));
+  set(ctx,'global/managed-sessions.json',{schema:1,entries:[
+    {key:owner.key,platform:'codex',label:'综合',scope:'general',day:date}
+  ]});
+  set(ctx,'global/session-groups.json',{schema:1,groups:[{id:'development',owner:owner.key,members:[]}]});
+  const first=hook(ctx,event(child));
+  assert.match(first.hookSpecificOutput.additionalContext,/D01、D02/);
+  assert.deepEqual(hook(ctx,{...event(child),source:'resume'}),first);
+  assert.doesNotMatch(hook(ctx,{...event(child),source:'resume',cwd:owner.cwd}).hookSpecificOutput.additionalContext,/D01/);
+});
 test('首次只验证当前主会话，拒绝目录错配，成功后索引离线仍可直接复用',t=>{
   const {ctx,add,close,event,index,tree}=startupLab(t);
   const a=add('综合',{prefix:true}),b=add('报价');
@@ -253,3 +267,38 @@ test('启动时尚未就绪的索引可在下次当前会话查询时补登，�
     else process.env.CODEX_THREAD_ID=old;
   }
 });
+
+test('普通项目改名只沿用登记的确定会话，历史首行保留，实际入口要求新目录',t=>{
+  const {ctx,add,run}=lab(t);
+  ctx.center=path.join(path.dirname(ctx.project),'center');
+  fs.mkdirSync(ctx.center);
+  const a=add('原项目',{prefix:true}),b=add('原项目');
+  const next=path.join(ctx.project,'新项目');
+  fs.renameSync(a.cwd,next);
+  const pin={platform:'codex',key:a.key,scope:'general',label:'其他',day:date,project:'新项目',previousProject:'原项目'};
+  const register=entries=>set(ctx,'global/managed-sessions.json',{schema:1,entries});
+  assert.equal(run().entries.length,0);
+  register([pin]);
+  assert.deepEqual(run().entries,[pin]);
+  assert.deepEqual(codexSessionPin(ctx,a.id,next),pin);
+  assert.equal(codexSessionPin(ctx,a.id,a.cwd),null);
+  assert.equal(codexSessionPin(ctx,b.id,next),null);
+  assert.equal(verifyCodexProject(ctx,a.cwd,pin),true);
+  assert.throws(()=>verifyCodexProject(ctx,next,pin));
+  assert.throws(()=>verifyCodexProject(ctx,a.cwd,{...pin,key:b.key}));
+  for(const bad of ['综合','报价','飞书','..','原项目/子目录','新项目']){
+    assert.throws(()=>normalizeCodexPin({...pin,previousProject:bad}));
+  }
+  for(const bad of ['综合','报价','飞书','..','原项目']){
+    assert.throws(()=>normalizeCodexPin({...pin,project:bad}));
+  }
+  register([pin,pin]);
+  assert.equal(run().entries.length,0);
+  register([pin]);
+  fs.mkdirSync(a.cwd);
+  assert.throws(()=>verifyCodexProject(ctx,a.cwd,pin));
+  fs.rmdirSync(a.cwd);
+  fs.renameSync(next,path.join(ctx.project,'其他项目'));
+  assert.equal(run().entries.length,0);
+  assert.throws(()=>verifyCodexProject(ctx,a.cwd,pin));
+})

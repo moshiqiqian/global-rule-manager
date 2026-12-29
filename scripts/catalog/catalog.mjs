@@ -1,3 +1,4 @@
+import {extraScopes,groupDocs,grouped,groupRoster,roles} from '../sessions/groups.mjs';
 import {externalDoc,externalFolders} from '../engine/external-paths.mjs';
 import {devDocs,devMember,devScope} from '../engine/dev-quality.mjs';
 import fs from 'node:fs';
@@ -117,7 +118,8 @@ export function sessions(ctx){
       found.push({...o,folder});
     }
   }
-  return found.sort((a,b)=>a.key.localeCompare(b.key));
+  const roster=groupRoster(ctx);
+  return found.map(b=>grouped(b,roster)).sort((a,b)=>a.key.localeCompare(b.key));
 }
 function originalOrReference(ctx,s){
   const source=probe(ctx,s);
@@ -139,6 +141,9 @@ export function catalog(ctx){
   if(bound.some(devMember))for(const d of devDocs){
     sources.push(probe(ctx,{...d,scope:devScope,platform:'codex',kind:'规则',group:'codex',parent:'G01',relation:'开发、质检共同维护'}));
   }
+  for(const team of extraScopes)if(bound.some(b=>b.groupRoles?.[team]))for(const d of groupDocs(team)){
+    sources.push(probe(ctx,{...d,scope:team,platform:'codex',kind:'规则',group:'codex',parent:'G01',relation:'主从对话共用'}));
+  }
   const mem=get(ctx,'global/memory-allowlist.json');
   for(const platform of ['claude','codex']){
     for(const name of mem[platform]||[]){
@@ -153,7 +158,7 @@ export function catalog(ctx){
   }
   for(const b of bound){
     const id='C-'+b.key;
-    const desc={platform:b.platform,session:b.key,...(devMember(b)?{sharedMemory:devScope}:{}),scope:b.scope==='quote'?'quote':'session',label:b.label,group:'sessions',relation:'对话独有',name:(b.platform==='feishu'?'Claude Code · 飞书':b.section==='飞书'?'Codex · 飞书':platformName[b.platform])+' · '+sessionTitle(b)};
+    const desc={platform:b.platform,session:b.key,...(roles(b).length?{teams:roles(b)}:{}),...(devMember(b)?{sharedMemory:devScope}:{}),scope:b.scope==='quote'?'quote':'session',label:b.label,group:'sessions',relation:'对话独有',name:(b.platform==='feishu'?'Claude Code · 飞书':b.section==='飞书'?'Codex · 飞书':platformName[b.platform])+' · '+sessionTitle(b)};
     for(const [suffix,file,kind] of [['','RULES.md','对话规则'],['-M','memory.md','记忆'],['-I','inbox.md','记忆收件箱']]){
       sources.push(probe(ctx,{...desc,id:id+suffix,parent:suffix?id:'C01',kind,locator:sessionLocator(b,file),name:desc.name+(suffix?' / '+kind:'')}));
     }

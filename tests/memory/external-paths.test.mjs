@@ -11,7 +11,7 @@ import {quoteDocuments} from '../../scripts/quote-documents.mjs';
 test('外置记忆按组建目录，原件、登记和管理入口指向同一文件，重复初始化保留原件',t=>{
   const {ctx,put,q,read}=fixture(t);
   const docs=[...quoteDocumentSources(),...devDocs];
-  assert.deepEqual(externalFolders,['外置记忆/报价','外置记忆/开发与质检']);
+  assert.deepEqual(externalFolders,['外置记忆/报价','外置记忆/开发与质检','外置记忆/综合','外置记忆/测试']);
   for(const d of docs){
     const group=d.id.startsWith('Q')?'报价':'开发与质检';
     const rel='外置记忆/'+group+'/'+d.name+'.md';

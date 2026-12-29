@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
-import {fail,idFor,inside,noLinks} from '../engine/core.mjs';
+import {fail,get,idFor,inside,noLinks} from '../engine/core.mjs';
 
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const primary=new Set(['vscode','cli','desktop','app-server']);
@@ -21,6 +21,11 @@ export function normalizeCodexPin(p){
     if(!validOther(p.project))invalid();
     out.project=p.project;
   }else if(p.project!==undefined)invalid();
+  if(p.previousProject!==undefined){
+    const from=p.previousProject;
+    if(p.label!=='其他'||!validOther(from)||from===p.project||[from,p.project].includes('飞书'))invalid();
+    out.previousProject=from;
+  }
   if(p.birth!==undefined||p.birthKey!==undefined){
     if(p.label!=='综合'||p.birth!=='default'||typeof p.birthKey!=='string'||!/^[a-f0-9]{20}$/.test(p.birthKey))invalid();
     out.birth='default';out.birthKey=p.birthKey;
@@ -43,7 +48,7 @@ function checked(file,base,dir=false){
   if(path.relative(where,fs.realpathSync.native(where))!=='')invalid();
   return st;
 }
-function classify(ctx,raw){
+function classify(ctx,raw,recordKey){
   const cwd=absolute(raw),root=absolute(ctx.project);
   if(!inside(root,cwd))invalid();
   const parts=path.relative(root,cwd).split(path.sep);
@@ -51,6 +56,18 @@ function classify(ctx,raw){
   if(parts.some(v=>!v||v.startsWith('.')||reserved.test(v))||
      nested.some(v=>/报价|quote/i.test(v)||v==='综合'))invalid();
   if(!['综合','报价'].includes(project)&&!validOther(project))invalid();
+  // 旧会话的索引与首行保留创建时的目录。只有已登记的原会话可匹配旧地址，
+  // 现场工作目录不传 recordKey，仍须按真实路径核验。禁止通过链接或子目录迁移。
+  if(recordKey&&ctx.center&&!nested.length&&validOther(project)&&!fs.lstatSync(cwd,{throwIfNoEntry:false})){
+    const registry=get(ctx,'global/managed-sessions.json',null);
+    if(registry?.schema!==1||!Array.isArray(registry.entries))invalid();
+    const found=registry.entries.filter(p=>p.key===recordKey);
+    if(found.length!==1)invalid();
+    const pin=normalizeCodexPin(found[0]);
+    if(pin.previousProject!==project)invalid();
+    checked(path.join(root,pin.project),root,true);
+    return {scope:pin.scope,label:pin.label,project:pin.project,previousProject:project};
+  }
   checked(cwd,root,true);
   if(project==='报价')return {scope:'quote',label:'报价'};
   if(project==='综合')return {scope:'general',label:'综合'};
@@ -78,8 +95,8 @@ export function verifyCodexProject(ctx,cwd,b){
       if(defaultBirthKey(ctx,cwd,pin)!==pin.birthKey)invalid();
       return true;
     }
-    const expected=classify(ctx,cwd);
-    if(b?.platform!=='codex'||expected.scope!==b.scope||expected.label!==b.label||expected.project!==b.project)invalid();
+    const expected=classify(ctx,cwd,b?.key);
+    if(b?.platform!=='codex'||expected.scope!==b.scope||expected.label!==b.label||expected.project!==b.project||expected.previousProject!==b.previousProject)invalid();
     return true;
   }catch{invalid();}
 }
@@ -109,7 +126,8 @@ function readHeader(file,before,deadline=Infinity){
 }
 function inspect(ctx,row,deadline=Infinity){
   if(typeof row.id!=='string'||!uuid.test(row.id)||!primary.has(row.source))invalid();
-  const cwd=absolute(row.cwd),project=classify(ctx,cwd);
+  const key=idFor('codex\0'+row.id);
+  const cwd=absolute(row.cwd),project=classify(ctx,cwd,key);
   const file=absolute(row.rollout_path),root=path.join(ctx.codex,'sessions');
   if(!inside(root,file))invalid();
   const parts=path.relative(root,file).split(path.sep);
@@ -123,7 +141,7 @@ function inspect(ctx,row,deadline=Infinity){
   if(child(m))return null;
   if(temporary(m))invalid();
   if((m.source!==undefined&&!primary.has(m.source))||(m.memory_mode!=null&&m.memory_mode!=='enabled'))invalid();
-  const pin={platform:'codex',key:idFor('codex\0'+row.id),...project,day};
+  const pin={platform:'codex',key,...project,day};
   if(path.relative(cwd,absolute(m.cwd))!==''){
     if(row.source!=='vscode'||m.source!=='vscode'||m.originator!=='Codex Desktop')invalid();
     pin.birth='default';
@@ -166,7 +184,7 @@ export function codexSessionPin(ctx,session,cwd){
     const [row]=rows;
     if(row.id!==session||child(row)||temporary(row)||row.archived!==0||row.memory_mode!=='enabled')return null;
     if(cwd!==undefined){
-      const host=classify(ctx,cwd),db=classify(ctx,row.cwd);
+      const host=classify(ctx,cwd),db=classify(ctx,row.cwd,idFor('codex\0'+session));
       if(host.scope!==db.scope||host.label!==db.label||host.project!==db.project)return null;
     }
     const pin=inspect(ctx,row,deadline);

@@ -13,6 +13,13 @@ const platforms=(s,r)=>{
 };
 export function overlaps(a,ar,b,br){
   if(a.session&&b.session&&a.session!==b.session)return false;
+  // desktop-groups-start
+  for(const [source,other] of [[a,b],[b,a]]){
+    if(!['coordination','testing'].includes(source.scope))continue;
+    if(other.scope==='quote'||other.session&&!other.teams?.includes(source.scope))return false;
+    if(other.scope===devScope&&source.scope==='testing')return false;
+  }
+  // desktop-groups-end
   if(a.scope===devScope&&(b.scope==='quote'||b.session&&b.sharedMemory!==devScope))return false;
   if(b.scope===devScope&&(a.scope==='quote'||a.session&&a.sharedMemory!==devScope))return false;
   if(a.kind==='镜像'||b.kind==='镜像')return false;

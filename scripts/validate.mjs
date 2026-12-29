@@ -1,3 +1,4 @@
+import {extraScopes,definitions} from './sessions/groups.mjs';
 import {devScope,devIds,devMember} from './engine/dev-quality.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -60,7 +61,7 @@ function checkCursor(cursor,b,pin){
 function checkPartition(ctx,cat,quote,pins,cache,summary){
   const prefix=quote?'state/quote/':'',state=prefix+'state/',base=state+'lookup/';
   const bound=new Map(cat.bound.filter(b=>(b.scope==='quote')===quote).map(b=>[b.key,b]));
-  const allowed=new Map(cat.all.filter(s=>s.scope==='quote'?quote:!quote||!s.session&&s.scope!=='general-project'&&s.scope!==devScope).map(s=>[s.id,s]));
+  const allowed=new Map(cat.all.filter(s=>s.scope==='quote'?quote:!quote||!s.session&&s.scope!=='general-project'&&s.scope!==devScope&&!extraScopes.includes(s.scope)).map(s=>[s.id,s]));
   assert(summary.complete&&summary.quote===quote&&Object.keys(cache.entries).length===summary.tracked);
   const checkpoint=get(ctx,state+'checkpoints.json');
   assert(checkpoint.complete&&checkpoint.completedGeneration===cache.generation);
@@ -164,6 +165,7 @@ export function validateManaged(ctx,cat=catalog(ctx),cache=get(ctx,'state/finger
       for(const suffix of ['','-M','-I'])assert(view?.sources?.['C-'+dir.key+suffix]?.status==='ready','CC 会话资料未核验');
     }
     const ids=get(ctx,dir.folder+'/sources.json').ids;
+    for(const team of extraScopes)assert(definitions[team].ids.every(id=>ids.includes(id)===!!dir.groupRoles?.[team]),'组内原件绑定不符');
     assert(devIds.every(id=>ids.includes(id)===devMember(dir)),'开发与质检共享来源绑定不符');
     if(dir.scope==='quote')assert(['Q01','Q02'].every(id=>ids.includes(id)),'报价路由不完整');
     else assert(ids.every(id=>!['Q01','Q02','S04'].includes(id)),'普通路由混入报价来源');
