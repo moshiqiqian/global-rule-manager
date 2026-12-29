@@ -10,6 +10,9 @@ export function externalDoc(id){
   const [group,name]=sources[id],rel=externalRoot+'/'+group+'/'+name+'.md';
   return {id,name,locator:'center:'+rel};
 }
+export const externalGroups=externalFolders.map(folder=>({
+  folder,docs:Object.keys(sources).map(externalDoc).filter(d=>d.locator.startsWith('center:'+folder+'/'))
+}));
 export function externalLink(id){
   const {name,locator}=externalDoc(id);
   return '['+name+'](../'+locator.slice('center:'.length)+')';

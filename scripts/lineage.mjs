@@ -53,6 +53,8 @@ export function publish(ctx,cat){
   const mainSession=cat.bound.find(b=>b.key===owner?.key&&b.platform==='codex'&&b.scope==='general'&&b.label==='综合');
   if(mainSession)md.splice(2,0,'[全部对话](./management/全部对话.md) · [对话规则清单](./management/对话规则清单.md) · [定时任务清单](../通用/定时任务清单.md) · [综合主对话规则](./'+mainSession.folder+'/RULES.md) · [正式记忆](./'+mainSession.folder+'/memory.md) · [收件箱](./'+mainSession.folder+'/inbox.md)','',
     '各对话的原件保存在对应的对话档案内。按平台和会话名称查找。项目名称只用于分组，编号用于核对身份。','');
+  if(mainSession&&fs.existsSync(target(ctx,'management/对话规则清单.md')))
+    md.push('[按业务组查阅引用文章](./management/对话规则清单.md#引用文章) · 仅供查阅，适用条款以规则原件为准。','');
   if(mainSession&&fs.existsSync(target(ctx,ccEntries)))md.splice(3,0,'','[Claude 服务器档案](./'+ccEntries+') · 飞书对话按实际运行端归入各自的飞书子目录。');
   md.push('## 查阅约定','','所有对话都可按需查阅《报价规则》和《报价注意事项》。两份原件由报价对话维护。其他任务不会自动套用报价规则。','',
     '来源登记见 [sources.json](./global/sources.json)，已确认的覆盖关系见 [overrides.json](./global/overrides.json)。','');

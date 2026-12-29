@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {fixture,countReads} from '../support/fixture.mjs';
+import {day,get,set,hash,target} from '../../scripts/engine/core.mjs';
+import {devDocs,devScope} from '../../scripts/engine/dev-quality.mjs';
+import {init} from '../../scripts/init-session.mjs';
+import {manage} from '../../scripts/manage-sessions.mjs';
+import {dailyPermit} from '../../scripts/catalog/access.mjs';
+import {publishManagement} from '../../scripts/reports/management-index.mjs';
+import {catalog} from '../../scripts/catalog/catalog.mjs';
+import {scan} from '../../scripts/scan-conflicts.mjs';
+import {resolve} from '../../scripts/resolve-rules.mjs';
+
+const group='外置记忆/开发与质检/',dir=group+'引用文章/',index=group+'引用文章索引.md';
+const [rules,notes]=devDocs.map(d=>d.locator.slice('center:'.length));
+const link='[设计](./引用文章/设计.md)';
+const article='---\ntitle: 设计\nabbrlink: 29abc\nversion: 1.2\n---\n## 第一章\n正文内容样例\n- @fact language en\n- @rule language en\n![图](素材/图.png)';
+function prepared(t){
+  const f=fixture(t),{ctx,b,cwd,put}=f;
+  ctx.testThread='unit-session';
+  const dev=init(ctx,{session:'developer',cwd}),id=dev.folder+'/scope.json';
+  set(ctx,id,{...get(ctx,id),sharedMemory:devScope});
+  init(ctx,{session:'developer',cwd});
+  const entries=[b,dev].map(p=>({key:p.key,label:p.label,platform:'codex',scope:'general',day:day()}));
+  set(ctx,'global/managed-sessions.json',{schema:1,entries});
+  set(ctx,'global/management.json',{schema:1,platform:'codex',key:b.key,access:'all-sessions',daily:true});
+  put('center',rules,link+'\n'+link+'\n[第二篇](引用文章/二.md)');
+  put('center',notes,link);
+  put('center',dir+'设计.md',article);
+  put('center',dir+'二.md','独立的第二篇全文');
+  put('center',dir+'素材/图.png','img');
+  return {...f,dev};
+}
+test('已绑定的组共用一个索引，四处引用只列两篇，普通检索和分析不采纳文章内容',t=>{
+  const {ctx,content,dev}=prepared(t);
+  const before=content(dev.folder+'/memory.md');
+  const [r]=manage(ctx,{articles:true}).articles;
+  assert.deepEqual([r.articles,r.references,r.warnings,r.changed],[2,4,0,true]);
+  const doc=content(index);
+  assert.equal(doc.split('[设计]').length,2);
+  assert(doc.includes('D01 第 1 行')&&doc.includes('D02 第 1 行')&&doc.includes(hash(article).slice(0,12)));
+  assert(doc.includes('29abc')&&doc.includes('1.2')&&doc.includes('| 1 | 本地链接正常'));
+  assert(!doc.includes('正文内容样例'));
+  assert(content('management/对话规则清单.md').includes('../'+index));
+  assert(!content('management/全部对话.md').includes('29abc'));
+  assert(!catalog(ctx).all.some(s=>s.locator?.includes('引用文章')));
+  assert(!fs.existsSync(target(ctx,'外置记忆/报价/引用文章索引.md')));
+  const {reads}=countReads(()=>{
+    assert(scan(ctx).complete);
+    assert(!resolve(ctx,{lessons:true}).items.some(s=>s.locator?.includes('引用文章')));
+  });
+  assert(!reads.some(f=>f.includes('设计.md')));
+  assert.equal(content(dev.folder+'/memory.md'),before);
+});
+test('每日维护复用未变的指纹，附件删除和版本更新触发复查，业务原件保持不变',t=>{
+  const {ctx,content,put}=prepared(t);
+  delete ctx.testThread;
+  const run=()=>publishManagement(ctx,dailyPermit).articles[0];
+  assert(run().changed);
+  const {result,reads}=countReads(run);
+  assert(!result.changed&&!reads.some(f=>f.endsWith('设计.md')||f.endsWith('开发与质检规则.md')));
+  fs.unlinkSync(target(ctx,dir+'素材/图.png'));
+  assert(run().warnings&&content(index).includes('附件缺失'));
+  put('center',dir+'素材/图.png','updated');
+  put('center',dir+'设计.md',article.replace('1.2','2.1'));
+  assert.equal(run().warnings,0);
+  assert(content(index).includes('2.1'));
+  assert.equal(content(notes),link);
+});
+test('缺失、外链依赖、越界路径和同源副本均列为待核，无外部读取或自动覆盖',t=>{
+  const {ctx,content,put}=prepared(t);
+  put('center',rules,link+'\n[其它](引用文章/副本.md)\n[失效](引用文章/空缺.md)\n[《原文》](https://example.invalid/post)\n[博客](C:/site/source/_posts/私有.md)');
+  put('center',dir+'副本.md',article+'不同版本');
+  put('center',dir+'设计.md',article+'\n![图](https://example.invalid/图.png)\n![图](../../其它/私有.md)');
+  const {reads}=countReads(()=>manage(ctx,{articles:true}));
+  assert(!reads.some(f=>f.endsWith('私有.md')));
+  const s=content(index);
+  for(const note of ['同源','全文缺失','需改用本组相对路径','外部依赖','附件缺失或越界'])assert(s.includes(note));
+  assert(!s.includes('example.invalid')&&!s.includes('_posts')&&!s.includes('不同版本'));
+  assert.equal(content(dir+'副本.md'),article+'不同版本');
+});
+test('禁止无管理授权刷新，拒绝链接并保留同名的手写索引',t=>{
+  const {ctx,content,put}=prepared(t);
+  ctx.testThread='developer';
+  assert.throws(()=>manage(ctx,{articles:true}));
+  ctx.testThread='unit-session';
+  fs.linkSync(target(ctx,dir+'设计.md'),target(ctx,dir+'副本.md'));
+  assert(manage(ctx,{articles:true}).articles[0].warnings);
+  assert(!content(index).includes('29abc'));
+  put('center',index,'手写索引');
+  assert(!manage(ctx,{articles:true}).articles[0].rel);
+  assert.equal(content(index),'手写索引');
+});
