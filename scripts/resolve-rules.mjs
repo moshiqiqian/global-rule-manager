@@ -1,17 +1,18 @@
-import {get,main,parse,paths,fail,hash,json} from './core.mjs';
-import {sessionLocator,isHostedCC,ccPath} from './cc-location.mjs';
-import {sessionTitle} from './session-identity.mjs';
+import {devMember,devIds} from './engine/dev-quality.mjs';
+import {get,main,parse,paths,fail,hash,json} from './engine/core.mjs';
+import {sessionLocator,isHostedCC,ccPath} from './claude/cc-location.mjs';
+import {sessionTitle} from './sessions/session-identity.mjs';
 import {route} from './init-session.mjs';
-import {resolveBinding,isManager} from './access.mjs';
-import {fileOf} from './catalog.mjs';
-import {remoteSource,serverConfig,serverPlugins,recentServerView} from './server-catalog.mjs';
-import {topics,modes,factLabels} from './policy.mjs';
+import {resolveBinding,isManager} from './catalog/access.mjs';
+import {fileOf} from './catalog/catalog.mjs';
+import {remoteSource,serverConfig,serverPlugins,recentServerView} from './server/server-catalog.mjs';
+import {topics,modes,factLabels} from './engine/policy.mjs';
 import fs from 'node:fs';
 
-import {loadLookups} from './lookups.mjs';
-import {toolMap} from './tool-map.mjs';
-import {expiryState} from './changes.mjs';
-import {describeFact} from './experience.mjs';
+import {loadLookups} from './catalog/lookups.mjs';
+import {toolMap} from './catalog/tool-map.mjs';
+import {expiryState} from './catalog/changes.mjs';
+import {describeFact} from './engine/experience.mjs';
 import {quoteDocuments} from './quote-documents.mjs';
 function validLocal(ctx,src){
   try{
@@ -32,7 +33,8 @@ export function resolve(ctx,o={}){
   const config=b.platform!=='codex'?serverConfig(ctx):null;
   const view=recentServerView(ctx,config,b.scope==='quote'?'state/quote/':'');
   if(o.seen!==undefined&&(typeof o.seen!=='string'||!/^[0-9a-f]{32}$/.test(o.seen)))fail('当前上下文的索引标识无效');
-  const map=o.map||o.task?toolMap(ctx,b,config,view,o.task):undefined;
+  const task=['晨报','每日工作早报'].includes(o.task)?'早报':o.task;
+  const map=o.map||task?toolMap(ctx,b,config,view,task):undefined;
   // 供任务查阅，不把两个原件并入普通会话的生效规则、经验或权限。
   const references=o.task==='报价'||o.topic==='quote'?quoteDocuments(ctx):undefined;
   const remoteSkills=serverPlugins(config),local=[],remote=[];
@@ -42,7 +44,7 @@ export function resolve(ctx,o={}){
     else if(b.platform==='codex')local.push(name);
     else fail('当前平台未登记该技能');
   }
-  const schedule=o.task==='定时任务'||o.topic==='schedule';
+  const schedule=task==='定时任务'||task==='早报'||o.topic==='schedule';
   const ids=[...new Set([...route(ctx,b,local,!!o.management),...remote,...(schedule?['T01']:[])])];
   const lookup=loadLookups(ctx,b,ids);
   const inventory=lookup.items;
@@ -81,11 +83,12 @@ export function resolve(ctx,o={}){
     const historical=src.id==='G03'&&src.locator==='center:通用规则与资料索引（上次核验）.md';
     const pins=(current&&!historical?e.pins:[]).filter(r=>applicable(r,b)&&(!o.topic||r.topic===o.topic)).map(r=>({line:r.line,topic:r.topic,summary:topics[r.topic]+' · '+modes[r.mode]}));
     const status=current?(historical?'上次核验':fromServer?'上次核验':'已索引'):src.status==='offline'?'未连接':src.status==='blocked'?'已阻止':src.status==='missing'?'未找到':'待更新';
-    if(lessons&&(['G01','G02','G03','F01','Q01','Q02','C-'+b.key].includes(src.id)||/^(?:A|M)-/.test(src.id)))
+    if(lessons&&([...devIds,'G01','G02','G03','F01','Q01','Q02','C-'+b.key].includes(src.id)||/^(?:A|M)-/.test(src.id)))
       lessons.external.push({id:src.id,name:src.name,status});
     if(!o.topic||pins.length||!current||src.id==='T01'&&schedule)rows.push({id:src.id,name:src.name,ref:src.locator,status,
       ...(fromServer&&current?{checkedAt:view.checkedAt}:{}),...(src.id==='T01'||src.id==='H01'||historical?{authorizesAction:false}:{}),...(historical?{historical:true,originalMissing:true}:{}),pins});
   }
+  if(lessons&&devMember(b)&&!devIds.every(id=>seen.has(id)))lessons.pendingRefresh=true;
   if(lessons&&b.scope==='quote'&&!['Q01','Q02'].every(id=>seen.has(id)))lessons.pendingRefresh=true;
   if(lessons&&(lessons.pendingRefresh||lessons.external.some(x=>!['已索引','上次核验'].includes(x.status)))){
     lessons.candidates=[];lessons.pendingRefresh=true;

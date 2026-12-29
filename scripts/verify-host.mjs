@@ -4,8 +4,8 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
-import {paths,skill,set,withLock} from './core.mjs';
-import {catalog,fileOf} from './catalog.mjs';
+import {paths,skill,set,withLock} from './engine/core.mjs';
+import {catalog,fileOf} from './catalog/catalog.mjs';
 import {refresh} from './lineage.mjs';
 export function queryHost(exe,ctx=paths()){
   return new Promise((resolve,reject)=>{

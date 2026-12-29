@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {inspectShared} from '../../scripts/cc-memory-worker.mjs';
-import {normalize,reviewShared} from '../../scripts/cc-review.mjs';
-import {extract,topics} from '../../scripts/policy.mjs';
+import {inspectShared} from '../../scripts/claude/cc-memory-worker.mjs';
+import {normalize,reviewShared} from '../../scripts/claude/cc-review.mjs';
+import {extract,topics} from '../../scripts/engine/policy.mjs';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 try{
   if(process.argv.length!==2||!process.getuid?.())throw Error();

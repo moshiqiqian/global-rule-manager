@@ -1,6 +1,6 @@
 // 仅写入本中心的人工复核登记。无自动批准、变更原件或写正式记忆的路径。
-import {get,set,paths,main,parse,fail,withLock} from './core.mjs';
-import {requireManager,allowQuote,resolveBinding,isManager,managerPolicy} from './access.mjs';
+import {get,set,paths,main,parse,fail,withLock} from './engine/core.mjs';
+import {requireManager,allowQuote,resolveBinding,isManager,managerPolicy} from './catalog/access.mjs';
 export function recordDecision(ctx,o){
   if(!/^(?:R-[0-9a-f]{12}|M-[0-9a-f]{14})$/.test(o.id||''))fail('请提供有效的报告编号');
   if(!['resolved','dismissed','accepted-exception','reopen'].includes(o.decision))fail('不支持此处理方式');

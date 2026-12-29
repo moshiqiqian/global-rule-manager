@@ -9,6 +9,16 @@
 - **记忆巩固**　从获准的对话中提取候选，核对外置规则和已有记忆。确认后的正式记忆保存在各会话的 `memory.md`。
 - **会话清理**　管理入口刷新时核对 Orca 的明确删除标记。关闭标签、断网或重名不会触发删除。飞书需按编号明确移除。清理会删除规则中心内对应的会话文件和衍生记录，保留防止重新登记的标识。
 
+## 每日工作早报
+
+可按[八节表格模板](references/briefing/每日工作早报.md)手动生成早报，或单独配置北京时间 08:30 的本地任务。按[核对口径](references/briefing/核对口径.md)分别列出工作成果、业绩、报价明细与总览、日志、清单、自动任务和待办。重发时沿用已核验的结果和原截止时间。
+
+在已部署的环境运行 `node --no-warnings scripts/briefing/collect.mjs` 可只读汇总本地回执，输出 JSON。工作记录、排班脚本和任务计划由部署环境提供。缺少证据时标注未核实，生成早报不会补跑业务任务。
+
+## 项目结构
+
+[模块导航](references/模块导航.md)列出全部命令与对应实现。`scripts/` 根目录保留命令入口，功能代码和测试分别按模块放在 `scripts/`、`tests/` 的子目录。文档与示例放在 `references/`，Claude Code 入口在 `adapters/claude/`。运行数据和备份保存在仓库外。
+
 ## CC 与 Codex 分开管理
 
 Codex 的会话记忆留在运行 Codex 的电脑。启用服务器存储后，CC 的独立记忆位于 CC 主机的 `~/.claude/rule-center/conversations/<会话键>/`。项目共享记忆仍由 Claude Code 管理。不同会话不会因重名共用档案。两端只共用用户明确确认的通用结论。
@@ -35,13 +45,13 @@ node .\scripts\validate.mjs
 
 ```powershell
 node --version
-node --test --test-reporter=spec --test-concurrency=3 .\tests\*.test.mjs
+node --no-warnings --test --test-concurrency=3 --test-reporter=spec 'tests/**/*.test.mjs'
 ```
 
 ## 在新环境初始化
 
 1. 阅读 [SKILL.md](SKILL.md) 和 [使用与维护](references/使用与维护.md)。默认部署位置为桌面下的 `工作积累\skill\global-rule-manager`。需要在 Codex 中调用时，将用户技能入口指向这个目录。
-2. 先核对 [来源模板](references/lineage.json) 和 [本机路径](scripts/core.mjs)。示例项目根目录为 `%USERPROFILE%\Projects\codex`。如已有规则中心，先检查现有配置并备份，避免新旧环境共用同一数据目录。
+2. 先核对 [来源模板](references/lineage.json) 和 [本机路径](scripts/engine/core.mjs)。示例项目根目录为 `%USERPROFILE%\Projects\codex`。如已有规则中心，先检查现有配置并备份，避免新旧环境共用同一数据目录。
 3. 在仓库根目录执行以下命令。第一条会在桌面下的 `注意事项\全局规则管理` 初始化目录和索引，第二条只扫描本机来源。
 
 ```powershell
@@ -55,11 +65,13 @@ node .\scripts\scan-conflicts.mjs --local-only
 
 仓库只含 Skill、来源模板、说明和测试。实际会话、记忆、业务规则原件、服务器配置及备份均由部署者在仓库外管理。
 
-账号、设备、连接端口、插件和资料白名单使用示例值。远程适配器以 `demo-server` 和 `/home/demo` 为示例，涉及 [服务器来源](scripts/server-catalog.mjs)、[只读连接](scripts/server.mjs) 及会话核验脚本。启用前应核对所有相关路径、身份和允许访问的范围，并重新运行测试。
+账号、设备、连接端口、插件和资料白名单使用示例值。远程适配器以 `demo-server` 和 `/home/demo` 为示例，涉及 [服务器来源](scripts/server/server-catalog.mjs)、[只读连接](scripts/server/server.mjs) 及会话核验脚本。启用前应核对所有相关路径、身份和允许访问的范围，并重新运行测试。
 
 全新初始化默认关闭对话提炼。跨会话管理、远程连接、启动钩子和 Windows 定时任务均需在目标环境单独授权和配置。定时巩固入口为 `scripts/daily-memory.mjs`，周期采用北京时间。仓库中的示例配置不代表任何用户已授权操作。
 
 ## 从旧版升级
+
+本版保留原有命令入口。引用内部模块的自定义脚本需按[模块导航](references/模块导航.md)更新路径。Windows 任务参数增加了失败重试逻辑，请对照 [任务规格](scripts/automation/windows-schedule.mjs) 核对已有任务。更新代码不会自动修改计划任务。
 
 [交接说明 H01](references/交接-全局规则管理.md) 已随 Skill 一起发布。新安装无需在桌面另建交接文件。已初始化的规则中心会严格核对来源登记。升级前先备份规则中心的 `global/sources.json`，仅将 H01 的 locator 从 `desktop:工作积累/交接-全局规则管理.md` 改为 `skill:references/交接-全局规则管理.md`，保留其他项目和本地配置。若有自定义来源，先核对本地模板与登记是否一致。
 

@@ -1,10 +1,11 @@
-import {get,main,parse,paths,set} from './core.mjs';
-import {finish as reportMaintenance} from './alerts.mjs';
+import {get,main,parse,paths,set} from './engine/core.mjs';
+import {finish as reportMaintenance} from './reports/alerts.mjs';
 import {scan} from './scan-conflicts.mjs';
-import {periodStatus} from './cadence.mjs';
-import {dailyPermit,hostThread,managerPolicy,requireManager} from './access.mjs';
-import {refreshManaged} from './managed-registry.mjs';
-import {publishManagement} from './management-index.mjs';
+import {periodStatus} from './automation/cadence.mjs';
+import {dailyPermit,hostThread,managerPolicy,requireManager} from './catalog/access.mjs';
+import {refreshManaged} from './sessions/managed-registry.mjs';
+import {publishManagement} from './reports/management-index.mjs';
+import {recheckLayout} from './cc-install.mjs';
 
 // 到期检查和手动维护共享断点。手动维护不提前登记周期完成。
 export function runDomain(ctx,run,quote,daily,deadline){
@@ -49,6 +50,9 @@ export function processBoth(ctx,run=scan,daily=false){
   const due=prefix=>!daily||periodStatus(ctx,prefix).due;
   const needed={general:due(''),quote:due('state/quote/')};
   const refresh=needed.general||needed.quote;
+  if(daily&&refresh&&ctx.self!==false){
+    try{recheckLayout(ctx,permit)}catch{ /* 继续走原有严格核验，未通过仍报告失败。 */ }
+  }
   const discovery=refresh?refreshManaged(ctx,permit):null;
   if(discovery?.busy)return {batches:0,outcome:'retry',reason:'busy'};
   const domains={},deadline=Date.now()+8*60*1000;

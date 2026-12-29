@@ -12,7 +12,10 @@
 !/agents/openai.yaml
 /scripts/*
 !/scripts/*.mjs
-!/scripts/semantic.schema.json
+!/scripts/*/
+/scripts/*/*
+!/scripts/*/*.mjs
+!/scripts/semantic/semantic.schema.json
 !/adapters/
 /adapters/*
 !/adapters/claude/
@@ -22,9 +25,14 @@
 /references/*
 !/references/lineage.json
 !/references/*.md
+!/references/briefing/
+/references/briefing/*
+!/references/briefing/*.md
 /tests/*
-!/tests/*.test.mjs
-!/tests/fixture.mjs
+!/tests/*/
+/tests/*/*
+!/tests/*/*.test.mjs
+!/tests/support/fixture.mjs
 
 # Local files and execution artifacts.
 .env*

@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {get,set,target,noLinks,inside,withLock,paths,main,parse,hash,fail} from './core.mjs';
-import {requireManager} from './access.mjs';
-import {sessions} from './catalog.mjs';
+import {get,set,target,noLinks,inside,withLock,paths,main,parse,hash,fail} from './engine/core.mjs';
+import {requireManager} from './catalog/access.mjs';
+import {sessions} from './catalog/catalog.mjs';
 import {binding} from './init-session.mjs';
-import {archiveFiles,ccIndex,ccSettings,separated} from './cc-location.mjs';
-import {identity,operate} from './cc-store.mjs';
+import {archiveFiles,ccIndex,ccSettings,separated} from './claude/cc-location.mjs';
+import {identity,operate} from './claude/cc-store.mjs';
 
 const check=ok=>{if(!ok)fail('CC 移交校验失败，请核对源文件或服务器目录')};
 function current(ctx){

@@ -1,23 +1,24 @@
+import {devScope,devIds,devMember} from './engine/dev-quality.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
-import {main,paths,get,hash,target,skill,readJSON,safeID,dirEntries} from './core.mjs';
-import {isHostedCC,archiveFiles} from './cc-location.mjs';
-import {catalog} from './catalog.mjs';
+import {main,paths,get,hash,target,skill,readJSON,safeID,dirEntries} from './engine/core.mjs';
+import {isHostedCC,archiveFiles} from './claude/cc-location.mjs';
+import {catalog} from './catalog/catalog.mjs';
 import {model} from './lineage.mjs';
-import {normalize} from './cc-review.mjs';
-import {collect} from './alerts.mjs';
-import {factLabels} from './policy.mjs';
-import {describeFact,evidenceKind} from './experience.mjs';
-import {periodStatus} from './cadence.mjs';
-import {withSchedule} from './windows-schedule.mjs';
-import {pinnedSessions} from './hosted-pins.mjs';
-import {managerPolicy,isManager} from './access.mjs';
-import {managedEntries} from './managed-registry.mjs';
+import {normalize} from './claude/cc-review.mjs';
+import {collect} from './reports/alerts.mjs';
+import {factLabels} from './engine/policy.mjs';
+import {describeFact,evidenceKind} from './engine/experience.mjs';
+import {periodStatus} from './automation/cadence.mjs';
+import {withSchedule} from './automation/windows-schedule.mjs';
+import {pinnedSessions} from './server/hosted-pins.mjs';
+import {managerPolicy,isManager} from './catalog/access.mjs';
+import {managedEntries} from './sessions/managed-registry.mjs';
 import {binding} from './init-session.mjs';
-import {serverConfig,serverTargets,recentServerView,remoteSource} from './server-catalog.mjs';
+import {serverConfig,serverTargets,recentServerView,remoteSource} from './server/server-catalog.mjs';
 
 export function checkPage(html,expected){
   const payload=html.match(/<script id="payload" type="application\/json">([\s\S]*?)<\/script>/);
@@ -59,7 +60,7 @@ function checkCursor(cursor,b,pin){
 function checkPartition(ctx,cat,quote,pins,cache,summary){
   const prefix=quote?'state/quote/':'',state=prefix+'state/',base=state+'lookup/';
   const bound=new Map(cat.bound.filter(b=>(b.scope==='quote')===quote).map(b=>[b.key,b]));
-  const allowed=new Map(cat.all.filter(s=>s.scope==='quote'?quote:!quote||!s.session&&s.scope!=='general-project').map(s=>[s.id,s]));
+  const allowed=new Map(cat.all.filter(s=>s.scope==='quote'?quote:!quote||!s.session&&s.scope!=='general-project'&&s.scope!==devScope).map(s=>[s.id,s]));
   assert(summary.complete&&summary.quote===quote&&Object.keys(cache.entries).length===summary.tracked);
   const checkpoint=get(ctx,state+'checkpoints.json');
   assert(checkpoint.complete&&checkpoint.completedGeneration===cache.generation);
@@ -162,6 +163,7 @@ export function validateManaged(ctx,cat=catalog(ctx),cache=get(ctx,'state/finger
       for(const suffix of ['','-M','-I'])assert(view?.sources?.['C-'+dir.key+suffix]?.status==='ready','CC 会话资料未核验');
     }
     const ids=get(ctx,dir.folder+'/sources.json').ids;
+    assert(devIds.every(id=>ids.includes(id)===devMember(dir)),'开发与质检共享来源绑定不符');
     if(dir.scope==='quote')assert(['Q01','Q02'].every(id=>ids.includes(id)),'报价路由不完整');
     else assert(ids.every(id=>!['Q01','Q02','S04'].includes(id)),'普通路由混入报价来源');
   }
@@ -241,7 +243,15 @@ export function validate(ctx){
     for(const f of ['reports/主动汇报.md','reports/CC共享记忆核验.md','management/全部对话.md','management/对话规则清单.md'])checkLinks(target(ctx,f));
   }
   checkLinks(path.join(skill,'SKILL.md'));
-  for(const file of fs.readdirSync(path.join(skill,'references')).filter(n=>n.endsWith('.md')))checkLinks(path.join(skill,'references',file));
+  function checkDocs(folder){
+    for(const file of fs.readdirSync(folder,{withFileTypes:true})){
+      assert(!file.isSymbolicLink(),'参考资料不应包含外部链接目录');
+      const resolved=path.join(folder,file.name);
+      if(file.isDirectory())checkDocs(resolved);
+      else if(file.isFile()&&file.name.endsWith('.md'))checkLinks(resolved);
+    }
+  }
+  checkDocs(path.join(skill,'references'));
   const hookFile=path.join(ctx.project,'综合','.codex','hooks.json');
   const hooks=readJSON(hookFile).hooks.SessionStart.flatMap(i=>i.hooks).filter(i=>i.command.includes('global-rule-manager'));
   assert(hooks.length===1&&hooks[0].command.endsWith('--hook')&&hooks[0].timeout<=3);

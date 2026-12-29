@@ -1,9 +1,10 @@
+import {devScope} from './engine/dev-quality.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
-import {target,get,main,paths,set,skill,withLock} from './core.mjs';
-import {catalog,recordInventory,isQuoteDocument} from './catalog.mjs';
-import {renderPage} from './page.mjs';
-import {publishServer,serverSummary} from './server-report.mjs';
+import {target,get,main,paths,set,skill,withLock} from './engine/core.mjs';
+import {catalog,recordInventory,isQuoteDocument} from './catalog/catalog.mjs';
+import {renderPage} from './reports/page.mjs';
+import {publishServer,serverSummary} from './server/server-report.mjs';
 
 export const stateLabel={ready:'已定位',cache:'仅缓存',restricted:'限报价',group:'分组',offline:'未连接',registered:'仅登记',blocked:'已阻止',missing:'未找到'};
 export function model(ctx,cat){
@@ -18,7 +19,7 @@ export function model(ctx,cat){
       links.unshift(cursor.id);
     }
     const shared=isQuoteDocument(s.id);
-    const scope=shared?'所有对话按需查阅':scopes[s.scope]||({plugin:'按指定技能加载','desktop-skill':'桌面自建技能','general-project':'综合项目'})[s.scope]||'限当前范围';
+    const scope=shared?'所有对话按需查阅':scopes[s.scope]||({plugin:'按指定技能加载','desktop-skill':'桌面自建技能','general-project':'综合项目',[devScope]:'Codex 开发与质检'})[s.scope]||'限当前范围';
     const loc=s.locator||'';
     const pos=loc.replace(/^server:/,'服务器 · ~/').replace(/^desktop:/,'桌面 · ').replace(/^codex:/,'Codex · ~/').replace(/^center:/,'规则中心 · ').replace(/^project:/,'工作区 · ').replace(/^native:/,'本机内置 · ').replace(/^skill:/,'本技能 · ');
     const status=(shared||s.session)&&s.status==='restricted'?'ready':s.status;

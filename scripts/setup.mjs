@@ -1,5 +1,5 @@
-import {main,parse,paths,set,withLock} from './core.mjs';
-import {bootstrap} from './catalog.mjs';
+import {main,parse,paths,set,withLock} from './engine/core.mjs';
+import {bootstrap} from './catalog/catalog.mjs';
 import {refresh} from './lineage.mjs';
 import {init} from './init-session.mjs';
 export function setup(ctx,session){

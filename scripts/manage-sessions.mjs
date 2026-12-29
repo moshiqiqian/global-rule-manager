@@ -1,9 +1,9 @@
-import {main,parse,paths,fail,ensure} from './core.mjs';
-import {forgetTarget} from './session-cleanup.mjs';
-import {requireManager} from './access.mjs';
-import {listSessions,publishManagement} from './management-index.mjs';
-import {refreshManaged} from './managed-registry.mjs';
-import {finish} from './alerts.mjs';
+import {main,parse,paths,fail,ensure} from './engine/core.mjs';
+import {forgetTarget} from './sessions/session-cleanup.mjs';
+import {requireManager} from './catalog/access.mjs';
+import {listSessions,publishManagement} from './reports/management-index.mjs';
+import {refreshManaged} from './sessions/managed-registry.mjs';
+import {finish} from './reports/alerts.mjs';
 import {processBoth} from './daily-memory.mjs';
 
 export function manage(ctx,o={}){

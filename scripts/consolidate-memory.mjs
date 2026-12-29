@@ -1,8 +1,8 @@
-import {main,paths} from './core.mjs';
+import {main,paths} from './engine/core.mjs';
 import {runScan} from './scan-conflicts.mjs';
-import {withSchedule} from './windows-schedule.mjs';
-import {managerPolicy,isManager} from './access.mjs';
-import {periodStatus} from './cadence.mjs';
+import {withSchedule} from './automation/windows-schedule.mjs';
+import {managerPolicy,isManager} from './catalog/access.mjs';
+import {periodStatus} from './automation/cadence.mjs';
 // 与冲突扫描共享同一批指纹和锁，防止二次读取原件。
 main(import.meta.url,()=>{
   const result=runScan(true);

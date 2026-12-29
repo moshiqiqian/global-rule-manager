@@ -1,9 +1,9 @@
 import fs from 'node:fs';
-import {isHostedCC,ccPath} from './cc-location.mjs';
-import {storeCandidate} from './cc-store.mjs';
-import {factLabels} from './policy.mjs';
-import {get,main,parse,paths,fail,target,set,withLock} from './core.mjs';
-import {resolveBinding} from './access.mjs';
+import {isHostedCC,ccPath} from './claude/cc-location.mjs';
+import {storeCandidate} from './claude/cc-store.mjs';
+import {factLabels} from './engine/policy.mjs';
+import {get,main,parse,paths,fail,target,set,withLock} from './engine/core.mjs';
+import {resolveBinding} from './catalog/access.mjs';
 export function capture(ctx,o){
   if(o.list)return factLabels;
   const b=resolveBinding(ctx,o);

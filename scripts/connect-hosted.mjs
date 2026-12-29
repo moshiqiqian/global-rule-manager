@@ -1,11 +1,11 @@
-import {ensure,fail,get,main,parse,paths,set,withLock} from './core.mjs';
-import {isCCFolder} from './cc-location.mjs';
-import {identity as ccIdentity,operate} from './cc-store.mjs';
+import {ensure,fail,get,main,parse,paths,set,withLock} from './engine/core.mjs';
+import {isCCFolder} from './claude/cc-location.mjs';
+import {identity as ccIdentity,operate} from './claude/cc-store.mjs';
 import {binding,route} from './init-session.mjs';
-import {newFolder,pointerFor,sessionLock} from './session-folders.mjs';
-import {retired} from './session-identity.mjs';
-import {liveRoster} from './server.mjs';
-import {normalizeRoster,pinnedSessions,profiles} from './hosted-pins.mjs';
+import {newFolder,pointerFor,sessionLock} from './sessions/session-folders.mjs';
+import {retired} from './sessions/session-identity.mjs';
+import {liveRoster} from './server/server.mjs';
+import {normalizeRoster,pinnedSessions,profiles} from './server/hosted-pins.mjs';
 
 export function validateFolder(ctx,p){
   if(!['codex','claude','feishu'].includes(p.platform)||!['综合','其他','日常','飞书综合','报价'].includes(p.label)||

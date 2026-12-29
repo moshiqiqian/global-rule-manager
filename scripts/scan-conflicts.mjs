@@ -1,27 +1,28 @@
+import {devScope} from './engine/dev-quality.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import {catalog,fileOf,recordInventory} from './catalog.mjs';
-import {extract} from './policy.mjs';
-import {analyze} from './compare.mjs';
+import {catalog,fileOf,recordInventory} from './catalog/catalog.mjs';
+import {extract} from './engine/policy.mjs';
+import {analyze} from './engine/compare.mjs';
 import {publish} from './lineage.mjs';
-import {consolidate} from './memory.mjs';
-import {periodStatus,markCompleted} from './cadence.mjs';
-import {checkChanges} from './changes.mjs';
-import {dialogueBatch,publishLearning} from './dialogue.mjs';
-import {hostedPlans} from './hosted-dialogue.mjs';
-import {externalHints} from './external-memory.mjs';
-import {buildLookups} from './lookups.mjs';
-import {report} from './reports.mjs';
-import {allowQuote} from './access.mjs';
-import {remoteBatch} from './server.mjs';
-import {remoteSource} from './server-catalog.mjs';
-import {ensure,fail,get,hash,json,main,parse,paths,set,sortID,withLock} from './core.mjs';
+import {consolidate} from './memory/memory.mjs';
+import {periodStatus,markCompleted} from './automation/cadence.mjs';
+import {checkChanges} from './catalog/changes.mjs';
+import {dialogueBatch,publishLearning} from './memory/dialogue.mjs';
+import {hostedPlans} from './server/hosted-dialogue.mjs';
+import {externalHints} from './memory/external-memory.mjs';
+import {buildLookups} from './catalog/lookups.mjs';
+import {report} from './reports/reports.mjs';
+import {allowQuote} from './catalog/access.mjs';
+import {remoteBatch} from './server/server.mjs';
+import {remoteSource} from './server/server-catalog.mjs';
+import {ensure,fail,get,hash,json,main,parse,paths,set,sortID,withLock} from './engine/core.mjs';
 
 const parserVersion=8;
 function signature(st){return [String(st.mtimeNs),String(st.ctimeNs),String(st.size),String(st.ino)].join('/');}
 function inDomain(s,quote){
   if(s.scope==='quote')return quote;
-  if(quote&&(s.session||s.scope==='general-project'))return false;
+  if(quote&&(s.session||s.scope==='general-project'||s.scope===devScope))return false;
   return true;
 }
 function enabled(s,quote){

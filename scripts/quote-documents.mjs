@@ -1,6 +1,6 @@
 import fs from 'node:fs';
-import {fileOf,quoteDocumentSources,isQuoteDocument} from './catalog.mjs';
-import {hash,fail,main,parse,paths} from './core.mjs';
+import {fileOf,quoteDocumentSources,isQuoteDocument} from './catalog/catalog.mjs';
+import {hash,fail,main,parse,paths} from './engine/core.mjs';
 
 // 查阅原件与对话管理分开。只接受两个固定编号，不调用跨区扫描，不打开任何会话记录。
 const stamp=s=>hash([s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join('/')).slice(0,32);

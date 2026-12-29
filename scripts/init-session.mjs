@@ -1,10 +1,11 @@
+import {devMember,devIds,devHint} from './engine/dev-quality.mjs';
 import fs from 'node:fs';
-import {separated} from './cc-location.mjs';
-import {retired} from './session-identity.mjs';
+import {separated} from './claude/cc-location.mjs';
+import {retired} from './sessions/session-identity.mjs';
 import path from 'node:path';
-import {fail,get,idFor,main,parse,paths,safeID,set,target,withLock} from './core.mjs';
-import {codexSessionPin} from './codex-projects.mjs';
-import {folderFor,newFolder,pointerFor,sessionLock} from './session-folders.mjs';
+import {fail,get,idFor,main,parse,paths,safeID,set,target,withLock} from './engine/core.mjs';
+import {codexSessionPin} from './sessions/codex-projects.mjs';
+import {folderFor,newFolder,pointerFor,sessionLock} from './sessions/session-folders.mjs';
 export function identify(ctx,{platform='codex',session,cwd=process.cwd(),scope,channel}={}){
   if(!['codex','claude','feishu'].includes(platform))fail('平台不受支持');
   const thread=session||(platform==='codex'?process.env.CODEX_THREAD_ID:'');
@@ -34,6 +35,7 @@ export function route(ctx,b,skillNames=[],management=false){
   if(r.schema!==1)fail('索引格式无效');
   const ids=[...r.common,...r[b.platform],...r.session];
   if(b.scope==='quote')ids.push(...r.quote);
+  if(devMember(b))ids.push(...devIds);
   if(management)ids.push(...r.management);
   if(skillNames.length){
     const list=get(ctx,'global/skills.json',[]);
@@ -46,6 +48,7 @@ export function route(ctx,b,skillNames=[],management=false){
   }
   if(ids.some(id=>!safeID(id))||ids.length>80)fail('路由条目异常');
   if(b.scope!=='quote'&&ids.some(x=>['Q01','Q02','S04'].includes(x)))fail('禁止跨范围引入报价来源');
+  if(!devMember(b)&&ids.some(x=>devIds.includes(x)))fail('共享来源与已绑定会话不符');
   return [...new Set(ids)];
 }
 export function init(ctx,options={}){
@@ -55,7 +58,7 @@ export function init(ctx,options={}){
   if(existing&&options.scope&&existing.scope!==id.scope)fail('已绑定的会话范围与请求不符');
   function result(b,created){
     const sources=route(ctx,b);
-    const text='规则索引 '+b.platform+' / '+b.label+' / '+b.key.slice(0,8)+'。适用来源 '+sources.join('、')+'。需要核对时调用 $global-rule-manager，仅查当前范围。';
+    const text='规则索引 '+b.platform+' / '+b.label+' / '+b.key.slice(0,8)+'。适用来源 '+sources.join('、')+'。需要核对时调用 $global-rule-manager，仅查当前范围。'+(devMember(b)?devHint:'');
     return {created,platform:b.platform,key:b.key,label:b.label,scope:b.scope,folder:b.folder,sources,text,ruleBodyReads:0,durationMs:+(performance.now()-start).toFixed(2)};
   }
   if(existing){
