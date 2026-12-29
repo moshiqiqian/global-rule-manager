@@ -1,3 +1,4 @@
+import {registerDevelopment} from './sessions/development-registration.mjs';
 import {main,parse,paths,fail,ensure} from './engine/core.mjs';
 import {forgetTarget} from './sessions/session-cleanup.mjs';
 import {requireManager} from './catalog/access.mjs';
@@ -9,6 +10,7 @@ import {processBoth} from './daily-memory.mjs';
 export function manage(ctx,o={}){
   ensure(ctx);requireManager(ctx);
   if(Object.keys(o).length>1)fail('一次只执行一项管理操作');
+  if(o['register-development']||o['undo-development'])return registerDevelopment(ctx,!!o['undo-development']);
   if(o.articles||o['sync-groups'])return publishManagement(ctx);
   if(o.remove!==undefined){
     const result=forgetTarget(ctx,o.remove);
@@ -28,7 +30,7 @@ export function manage(ctx,o={}){
   return listSessions(ctx);
 }
 main(import.meta.url,()=>{
-  const result=manage(paths(),parse(undefined,['list','refresh','consolidate','articles','sync-groups'],['remove']));
+  const result=manage(paths(),parse(undefined,['list','refresh','consolidate','articles','sync-groups','register-development','undo-development'],['remove']));
   if(result.busy||result.outcome==='retry'||result.discovery?.missing)process.exitCode=1;
   return result;
 });

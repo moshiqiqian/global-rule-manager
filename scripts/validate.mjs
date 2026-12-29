@@ -1,3 +1,5 @@
+import {protectDevelopment} from './sessions/development.mjs';
+import {developmentCheck} from './reports/development-check.mjs';
 import {extraScopes,definitions} from './sessions/groups.mjs';
 import {devScope,devIds,devMember} from './engine/dev-quality.mjs';
 import fs from 'node:fs';
@@ -140,6 +142,13 @@ function checkPartition(ctx,cat,quote,pins,cache,summary){
 export function validateManaged(ctx,cat=catalog(ctx),cache=get(ctx,'state/fingerprints.json'),summary=get(ctx,'state/summary.json')){
   // 普通验收与完整管理验收共享普通分区的校验，不加载报价缓存或全部对话清单。
   const policy=managerPolicy(ctx),authorized=isManager(ctx),fixed=pinnedSessions(ctx);
+  let development;
+  if(authorized&&(get(ctx,'global/session-groups.json',null)?.groups?.some(g=>g.id==='development')||
+     get(ctx,'management/从对话派单表.json',null)?.rows?.some(r=>r.active&&!r.retired&&['开发','质检'].includes(r.project)))){
+    const result=developmentCheck(ctx);
+    assert(result.ok,'开发质检覆盖异常 '+result.passed+'/'+result.expected+' '+result.rows.filter(r=>r.errors.length).map(r=>r.key+' '+r.errors.join('、')).join(' ')+' 请运行专项核验');
+    development={expected:result.expected,passed:result.passed};
+  }
   const entries=authorized?managedEntries(ctx):[];
   const data=authorized?get(ctx,'global/managed-sessions.json',null):null;
   if(data)assert(policy&&entries.some(p=>p.key===policy.key)&&isDeepStrictEqual(data.entries,entries),'管理清单缺少管理者或包含未登记字段');
@@ -182,9 +191,10 @@ export function validateManaged(ctx,cat=catalog(ctx),cache=get(ctx,'state/finger
     const rules=target(ctx,'management/对话规则清单.md');
     if(fs.existsSync(rules))checkLinks(rules);
   }
-  return {enabled:!!policy,daily:!!policy?.daily,authorized,additional:authorized?entries.length:null,general,quote};
+  return {development,enabled:!!policy,daily:!!policy?.daily,authorized,additional:authorized?entries.length:null,general,quote};
 }
 export function validate(ctx){
+  if(isManager(ctx))protectDevelopment(ctx);
   const def=fs.readFileSync(path.join(skill,'SKILL.md'),'utf8');
   assert(def.startsWith('---'));assert.match(def,/name: global-rule-manager/);assert(!def.includes('[TODO'));
   const catalogNow=catalog(ctx),shape=model(ctx,catalogNow);

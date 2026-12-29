@@ -1,4 +1,6 @@
-// 仅写入本中心的人工复核登记。无自动批准、变更原件或写正式记忆的路径。
+import fs from 'node:fs'
+import {ruleDecision} from './memory/group-sync.mjs'
+// 仅写入本中心的人工复核登记。普通决定不改原件。组内候选仅经逐项用户签名生效。
 import {get,set,paths,main,parse,fail,withLock} from './engine/core.mjs';
 import {requireManager,allowQuote,resolveBinding,isManager,managerPolicy} from './catalog/access.mjs';
 export function recordDecision(ctx,o){
@@ -30,4 +32,11 @@ export function recordDecision(ctx,o){
     return {id:o.id,domain,decision:o.decision,applies:'下次增量扫描',sourceChanged:false};
   });
 }
-main(import.meta.url,()=>recordDecision(paths(),parse(undefined,['quote','cc','ai'],['id','decision','platform','session'])));
+main(import.meta.url,()=>{
+ const ctx=paths()
+ if(process.argv.includes('--group')){
+  const {group,signed}=parse(undefined,[],['group','signed'])
+  return ruleDecision(ctx,resolveBinding(ctx),group,signed?JSON.parse(fs.readFileSync(signed,'utf8')):undefined)
+ }
+ return recordDecision(ctx,parse(undefined,['quote','cc','ai'],['id','decision','platform','session']))
+})

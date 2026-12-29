@@ -1,5 +1,6 @@
 import {fail,get,json,set,withLock} from '../engine/core.mjs';
 import {hostThread,requireManager,managerPolicy,dailyPermit} from '../catalog/access.mjs';
+import {protectDevelopment} from './development.mjs';
 import {discoverCodex,normalizeCodexPin} from './codex-projects.mjs';
 import {discoverClaude,normalizeClaudePin} from '../server/hosted-projects.mjs';
 import {discoverFeishuWorker,normalizeFeishuPin} from '../server/feishu-projects.mjs';
@@ -58,6 +59,7 @@ export function refreshManaged(ctx,permit){
   if(!(permit===dailyPermit&&policy?.daily&&!hostThread(ctx)))requireManager(ctx);
   check(get(ctx,'global/dialogue.json',null)?.enabled===true);
   return withLock(ctx,'maintenance',()=>{
+    protectDevelopment(ctx);
     migrateChannels(ctx);
     const resumed=resumeCleanup(ctx,permit);
     let fixed=pinnedSessions(ctx);
@@ -123,7 +125,20 @@ export function refreshManaged(ctx,permit){
     for(const x of remote.entries)include(x,'claude');
     for(const x of channels.entries)include(x,'feishu');
     check(all.get(policy.key)?.platform==='codex'&&all.get(policy.key)?.label==='综合');
-    const missing=old.filter(p=>!all.has(p.key));
+    // 缺行并不证明主管被撤销。旧组证据仅用于标记缺口，恢复必须来自本轮宿主发现。
+    const knownOwners=new Set((get(ctx,'global/session-groups.json',null)?.groups||[])
+      .filter(g=>g.id!=='quote').map(g=>g.owner))
+    for(const id of ['coordination','development','testing']){
+      const owner=get(ctx,'state/group-memory/'+id+'-shared.json',null)?.owner
+      if(owner)knownOwners.add(owner)
+    }
+    const unlisted=bound.filter(b=>b.platform==='codex'&&b.scope==='general'&&b.label==='综合'&&
+      knownOwners.has(b.key)&&!previous.has(b.key)&&!base.has(b.key)&&!retired.has(b.key)&&!removing.has(b.key))
+    for(const b of unlisted){
+      const found=all.get(b.key)
+      if(found)check(found.platform===b.platform&&found.label===b.label&&found.scope===b.scope)
+    }
+    const missing=old.concat(unlisted).filter(p=>!all.has(p.key));
     // 未再次验证者不再读取历史。旧目录保留以便排查，不将失联悄悄解释为成功。
     const entries=[...all.values()].sort((a,b)=>a.key.localeCompare(b.key));
     const withTitle=p=>p.platform==='codex'?{...p,title:view.names.get(p.key)}:p;
@@ -156,7 +171,8 @@ export function refreshManaged(ctx,permit){
     const present=new Set(entries.map(p=>p.key));
     const pending=get(ctx,registry,{missing:[]}).missing||[];
     check(Array.isArray(pending)&&pending.every(p=>/^[0-9a-f]{20}$/.test(p.key)&&['quote','general'].includes(p.scope)));
-    const absent=[...pending,...missing].filter(p=>!present.has(p.key)&&!retired.has(p.key)&&!removing.has(p.key)).map(({key,scope})=>({key,scope}));
+    const absent=[...new Map([...pending,...missing].filter(p=>!present.has(p.key)&&!retired.has(p.key)&&!removing.has(p.key))
+      .map(({key,scope})=>[key,{key,scope}])).values()];
     const blocked=[...new Set(absent.map(p=>p.scope))];
     set(ctx,registry,{schema:1,entries,stats,missing:absent});
     const clients=[];

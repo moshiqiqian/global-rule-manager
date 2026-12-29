@@ -15,6 +15,8 @@
 !/scripts/*/
 /scripts/*/*
 !/scripts/*/*.mjs
+!/scripts/automation/ledger-commit.ps1
+!/scripts/archive/*.py
 !/scripts/semantic/semantic.schema.json
 !/adapters/
 /adapters/*
@@ -32,6 +34,7 @@
 !/tests/*/
 /tests/*/*
 !/tests/*/*.test.mjs
+!/tests/transfer/history_test.py
 !/tests/support/fixture.mjs
 
 # Local files and execution artifacts.

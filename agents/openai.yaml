@@ -1,4 +1,4 @@
 interface:
-  display_name: "全局规则管理"
-  short_description: "生成每日工作早报，核对自动任务，按会话管理规则、记忆与冲突"
+  display_name: "工作区与记忆管家"
+  short_description: "工作区与记忆管家，初始化工作区、备份与恢复记忆、恢复对话、管理任务和早报"
   default_prompt: "请用 $global-rule-manager 查看当前对话适用的规则和待处理事项。"

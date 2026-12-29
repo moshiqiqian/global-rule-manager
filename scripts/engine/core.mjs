@@ -1,3 +1,5 @@
+import {defaultRoot} from '../sessions/development.mjs'
+import {workspaceHome} from './layout.mjs'
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -16,12 +18,15 @@ export function paths(override={}){
   const home=os.homedir();
   // 从桌面唯一源定位数据，同一份 Skill 通过用户入口和项目启动链接调用时也使用同一目录。
   const parent=path.dirname(skill);
-  const desktop=override.desktop||(path.basename(parent)==='skill'&&path.basename(path.dirname(parent))==='工作积累'
+  const active=workspaceHome(home)
+  const desktop=override.desktop||(active!==path.join(home,'Desktop')?active:path.basename(parent)==='skill'&&path.basename(path.dirname(parent))==='工作积累'
     ?path.resolve(parent,'../..'):path.join(home,'Desktop'));
   const center=override.center||noLinks(path.join(desktop,'注意事项','全局规则管理'),desktop);
-  return {center, codex:process.env.CODEX_HOME||path.join(home,'.codex'),
+  const ctx={center, codex:process.env.CODEX_HOME||path.join(home,'.codex'),
     desktop,native:path.join(home,'Applications','Orca','resources','native-chat-visuals','skills'),
     project:path.join(home,'Projects','codex'),server:null, ...override};
+  if(!Object.hasOwn(override,'project')&&ctx.self!==false)ctx.project=defaultRoot(ctx)
+  return ctx
 }
 export const inside=(base,entry)=>{
   const rel=path.relative(path.resolve(base),path.resolve(entry));

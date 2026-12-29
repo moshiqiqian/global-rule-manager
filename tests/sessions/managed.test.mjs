@@ -342,3 +342,50 @@ test('清理中断后按原编号续做，不丢失其他会话的未完成扫�
   assert.equal(resume.base,read('state/fingerprints.json').generation);
   assert(!resume.complete);
 });
+
+import {groupDocs,groupFile,groupRoster} from '../../scripts/sessions/groups.mjs'
+for(const lost of [false,true])test('A 真实登记暂缺主管时保留 blocked，恢复只补缺失域 lost='+lost,t=>{
+ const {ctx,due,entries,content,put}=setup(t)
+ const owner={...entries[0],key:idFor('codex\0testing-owner')}
+ entries.push(owner)
+ set(ctx,groupFile,{schema:1,groups:[{id:'testing',owner:owner.key,members:[]}]})
+ for(const d of groupDocs('testing'))put('center',d.locator.slice(7),'# '+d.name+'\n')
+ manage(ctx,{refresh:true})
+ const before=content('state/group-memory/testing-shared.json')
+ if(lost){
+  const rel='global/managed-sessions.json',old=get(ctx,rel)
+  set(ctx,rel,{...old,entries:old.entries.filter(p=>p.key!==owner.key)})
+ }
+ due();delete ctx.testThread;entries.pop()
+ for(let n=0;n<2;n++){
+  const check=runDaily(ctx,simulate)
+  assert.equal(check.domains.general.reason,'missing')
+  assert.equal(check.domains.quote.outcome,n?'skipped':'completed')
+  const roster=groupRoster(ctx)
+  assert.ok(roster.missing.has(owner.key)&&!roster.retired.has(owner.key))
+  assert.equal(content('state/group-memory/testing-shared.json'),before)
+ }
+ entries.push(owner)
+ const check=runDaily(ctx,simulate)
+ assert.equal(check.domains.general.outcome,'completed')
+ assert.equal(check.domains.quote.outcome,'skipped')
+ assert.ok(groupRoster(ctx).pins.has(owner.key))
+ console.log('A registry missing twice → present, blocked general only, shared unchanged')
+})
+
+for(const platform of [undefined,'claude'])test('A 发现拒绝主管登记端别缺证 '+platform,t=>{
+ const {ctx,entries,content,put}=setup(t)
+ const owner={...entries[0],key:idFor('codex\0testing-owner')}
+ entries.push(owner)
+ set(ctx,groupFile,{schema:1,groups:[{id:'testing',owner:owner.key,members:[]}]})
+ for(const d of groupDocs('testing'))put('center',d.locator.slice(7),'# '+d.name+'\n')
+ manage(ctx,{refresh:true})
+ const rel='global/managed-sessions.json',old=get(ctx,rel)
+ const before=content('state/group-memory/testing-shared.json')
+ set(ctx,rel,{...old,entries:old.entries.map(p=>p.key===owner.key?{...p,platform}:p)})
+ assert.throws(()=>manage(ctx,{refresh:true}))
+ assert.equal(content('state/group-memory/testing-shared.json'),before)
+ set(ctx,rel,old)
+ manage(ctx,{refresh:true})
+ assert.ok(groupRoster(ctx).pins.has(owner.key))
+})

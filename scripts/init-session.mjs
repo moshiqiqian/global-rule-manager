@@ -34,6 +34,9 @@ export function binding(ctx,identity,event={}){
   const thread=event.session||process.env.CODEX_THREAD_ID;
   const candidate=roster&&!roster.pins.has(b.key)&&!roster.skip.has(b.key)&&ctx.self!==false&&thread&&
     idFor('codex\0'+thread)===b.key?codexSessionPin(ctx,thread,event.cwd):null;
+  const pin=roster?.pins.get(b.key);
+  if(event.cwd&&pin?.label==='其他'&&definitions.development.projects.includes(pin.project)&&
+    path.relative(path.join(ctx.project,pin.project),path.resolve(event.cwd))!=='')return grouped({...b,folder},null);
   return grouped({...b,folder},roster,candidate);
 }
 export function route(ctx,b,skillNames=[],management=false){

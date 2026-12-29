@@ -21,7 +21,7 @@ function fixture(){
     '报价记录.md':'**'+day+'**\n'+block('overview'),
     '2026-12-31.md':'# 报价记录 '+day+'\n'+block('summary'),
     '测试实习周报｜2026.12.28–12.31.md':'2026-12-28 至 '+day+block('weekly'),
-    'daily-run.json':{finishedAt:day+'T16:03:00Z',outcome:'completed',domains:{general:{newMemory:2}},alerts:{open:3,important:1,delta:{rules:2},failures:[],ai:{ran:true,targets:4}}},
+    'daily-run.json':{finishedAt:day+'T16:03:00Z',outcome:'completed',domains:{general:{outcome:'completed',candidates:2,newMemory:2}},alerts:{open:3,important:1,delta:{rules:2},failures:[],ai:{ran:true,targets:4}}},
     'last-period.json':{periodStart:date+'T00:00:00+08:00',completedAt:day+'T16:02:00Z'},
     '主动汇报.md':'最近检查时间为 '+date+'，含 1 组明确矛盾。',
     'semantic.json':{day:date},

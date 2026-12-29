@@ -6,7 +6,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {codexSessionPin,discoverCodex,normalizeCodexPin,verifyCodexProject} from '../../scripts/sessions/codex-projects.mjs';
-import {idFor,set} from '../../scripts/engine/core.mjs';
+import {get,idFor,set} from '../../scripts/engine/core.mjs';
+import {syncGroupIndex} from '../../scripts/reports/group-index.mjs';
 import {init,hook} from '../../scripts/init-session.mjs';
 import {resolveBinding} from '../../scripts/catalog/access.mjs';
 
@@ -182,6 +183,82 @@ function startupLab(t){
   const tree=()=>fs.readdirSync(ctx.center,{recursive:true}).sort();
   return {...f,event,tree};
 }
+test('development 两主与两组六专项共用单份原件，补齐旧登记并拒绝历史、错位和子代理',t=>{
+  const {ctx,add,close,event}=startupLab(t);
+  const table='management/从对话派单表.json',rows=[],people=[];
+  function person(project,name,manager,opts){
+    const a=add(project,opts),repo='root-'+project;
+    const r={...a,project,name,path:a.cwd,projectId:'repo:'+repo,workspace:repo+'::'+a.cwd,
+      address:'orca_session_id:'+a.id,verified:true,active:true,manager:'综合/'+project,
+      managerId:manager?.id,managerKey:manager?.key,managerWorkspace:manager?.workspace};
+    rows.push(r);return r;
+  }
+  const dev=person('综合','开发'),qa=person('综合','质检');
+  for(const m of [dev,qa])for(let i=0;i<6;i++)people.push(person(m.name,'专项'+i,m,{prefix:true}));
+  const archived=person('质检','旧项',qa,{row:{archived:1}});
+  const sub=person('质检','子项',qa,{row:{agent_role:'worker'}});
+  const old=person('质检','旧版',qa);old.retired=true;
+  const wrong=person('质检','错组',dev);
+  const foreign=person('质检','其他端',qa);foreign.platform='claude';
+  const extra={...add('质检'),project:'质检'};
+  close();
+  const pin=r=>({key:r.key,platform:'codex',label:r.project==='综合'?'综合':'其他',scope:'general',day:date,
+    project:r.project==='综合'?undefined:r.project});
+  set(ctx,'global/managed-sessions.json',{schema:1,entries:[dev,qa,...people.slice(0,6),archived,sub,old,wrong,foreign,extra].map(pin)});
+  set(ctx,'global/session-groups.json',{schema:1,groups:[{id:'development',owner:dev.key,members:[qa.key]}]});
+  ctx.domainFile=path.join(ctx.codex,'sample.db');
+  const domain=new DatabaseSync(ctx.domainFile);
+  domain.exec('CREATE TABLE agent_session_records(session_id TEXT PRIMARY KEY,record_json TEXT);CREATE TABLE agent_session_store_meta(key TEXT,value TEXT)');
+  const insert=domain.prepare('INSERT INTO agent_session_records VALUES(?,?)');
+  for(const r of rows)insert.run(r.id,JSON.stringify({location:{workspaceId:r.workspace},providerHandleChain:[{handle:{threadId:r.id}}],conversationName:r.name,provider:r.platform||'codex'}));
+  domain.close();
+  const save=()=>set(ctx,table,{schema:1,rows});
+  save();
+  const files=new Set();
+  for(const r of [dev,qa,...people]){
+    const first=init(ctx,{session:r.id,cwd:r.cwd});
+    assert.ok(first.created);
+    assert.deepEqual(first.sources.slice(-2),['D01','D02']);
+    files.add(first.folder);
+    const source=first.folder+'/sources.json';
+    set(ctx,source,{...get(ctx,source),ids:['G03'],groupDocs:[]});
+    assert.match(hook(ctx,{...event(r),source:'resume'}).hookSpecificOutput.additionalContext,/D01、D02/);
+    assert.deepEqual(get(ctx,source).groupDocs,['development']);
+    assert.deepEqual(get(ctx,source).ids.slice(-2),['D01','D02']);
+  }
+  assert.equal(files.size,14);
+  for(const r of [archived,sub,old,wrong,foreign,extra])assert.doesNotMatch(hook(ctx,event(r)).hookSpecificOutput.additionalContext,/D01/);
+  const a=people[6];
+  const check=()=>hook(ctx,{...event(a),source:'resume'}).hookSpecificOutput.additionalContext;
+  const workspace=a.workspace;
+  a.workspace='unrelated::'+a.path;save();assert.doesNotMatch(check(),/D01/);
+  a.workspace=workspace;
+  a.active=false;save();assert.doesNotMatch(check(),/D01/);
+  a.active=true;save();assert.match(check(),/D01/);
+  assert.doesNotMatch(hook(ctx,{...event(a),cwd:people[0].cwd}).hookSpecificOutput.additionalContext,/D01/);
+  assert.match(check(),/D01/);
+  const renamed=new DatabaseSync(ctx.domainFile);
+  for(const row of [a,people[0]]){
+    row.name='更名专项';
+    renamed.prepare("UPDATE agent_session_records SET record_json=json_set(record_json,'$.conversationName',?) WHERE session_id=?").run(row.name,row.id);
+  }
+  renamed.close();
+  assert.doesNotMatch(check(),/D01/);
+  save();
+  assert.match(check(),/D01/);
+  assert.equal(get(ctx,'global/management.json',null),null);
+  set(ctx,table,{schema:1,rows:[dev,qa,...people]});
+  // 单凭派单表移除不能冲掉此前管理登记。确认排除项退出登记后才可重建。
+  assert.throws(()=>syncGroupIndex(ctx),/名册缩减/);
+  set(ctx,'global/managed-sessions.json',{schema:1,entries:[dev,qa,...people.slice(0,6)].map(pin)});
+  syncGroupIndex(ctx);
+  const index=fs.readFileSync(path.join(ctx.center,'management/主从对话.md'),'utf8');
+  for(const name of ['开发','质检']){
+    assert.equal(index.split('综合/'+name+' → '+name+'/').length-1,6);
+    assert.ok(index.includes('综合/'+name+' → '+name+'/更名专项'));
+  }
+  assert.equal(get(ctx,'global/management.json',null),null);
+});
 test('当日未入册的组员恢复时只认已匹配宿主的当前会话，目录不符时不下发',t=>{
   const {ctx,add,close,event}=startupLab(t);
   const owner=add('综合'),child=add('开发');

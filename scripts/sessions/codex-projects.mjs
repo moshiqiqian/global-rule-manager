@@ -174,6 +174,20 @@ function indexedRows(ctx,session){
   finally{if(db){try{db.close();}catch{}}}
 }
 
+// 只核验派单表指向的原生身份和工作目录，不读取其他会话的日志或记忆。
+export function formalWorkspaces(ctx,keys){
+  const found=new Map(),seen=new Set();
+  for(const row of indexedRows(ctx)){
+    const key=idFor('codex\0'+row.id);
+    if(!keys.has(key))continue;
+    if(seen.has(key)){found.delete(key);continue;}
+    seen.add(key);
+    if(!uuid.test(row.id)||!primary.has(row.source)||child(row)||temporary(row)||row.archived!==0||row.memory_mode!=='enabled')continue;
+    try{found.set(key,absolute(row.cwd));}catch{/* 无效目录不归组 */}
+  }
+  return found;
+}
+
 // 短超时且无重试。未落库、来源不明或首行未写完时推迟登记，不生成空目录。
 export function codexSessionPin(ctx,session,cwd){
   if(typeof session!=='string'||!uuid.test(session))return null;
@@ -191,11 +205,12 @@ export function codexSessionPin(ctx,session,cwd){
     return performance.now()<deadline?pin:null;
   }catch{return null;}
 }
-export function discoverCodex(ctx){
+export function discoverCodex(ctx,onlyKeys){
   const rows=indexedRows(ctx);
   const accepted=new Map(),seen=new Set();
   let skipped=0,children=0;
   for(const row of rows){
+    if(onlyKeys&&!onlyKeys.has(idFor('codex\0'+row.id)))continue;
     if(child(row)){children++;continue;}
     if(row.archived!==0||row.memory_mode!=='enabled'||temporary(row)){skipped++;continue;}
     try{

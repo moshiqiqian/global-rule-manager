@@ -1,4 +1,6 @@
-# 全局规则管理 · Global Rule Manager
+# 工作区与记忆管家
+
+[首次安装、私库备份、换机恢复与自动任务](references/迁移与任务.md) · Node.js 24 · 保留 global-rule-manager 入口。
 
 面向 Windows 上的 Codex 工作流，按会话查找适用规则，核对资料变化，整理可复用的经验。可选接入 Claude Code 和飞书。程序使用 Node.js 24 内置模块。
 

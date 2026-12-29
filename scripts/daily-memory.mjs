@@ -1,4 +1,6 @@
-import {get,main,parse,paths,set} from './engine/core.mjs';
+import {pendingLegacy} from './briefing/experience-summary.mjs'
+import {evidence} from './briefing/period-proof.mjs';
+import {day,get,hash,json,main,parse,paths,set} from './engine/core.mjs';
 import {finish as reportMaintenance} from './reports/alerts.mjs';
 import {scan} from './scan-conflicts.mjs';
 import {periodStatus} from './automation/cadence.mjs';
@@ -71,7 +73,8 @@ export function processBoth(ctx,run=scan,daily=false){
     out.registered=discovery.managed;
     out.added=discovery.created;
     out.removed=discovery.removed;
-    if(publishManagement(ctx,permit).busy)return {...out,outcome:'retry',reason:'busy'};
+    // 暂缺普通区身份时，保留分域 blocked 结果，不用不完整名册重建共享索引。
+    if(!discovery.blocked.includes('general')&&publishManagement(ctx,permit).busy)return {...out,outcome:'retry',reason:'busy'};
   }
   return out;
 }
@@ -87,6 +90,46 @@ export function runDaily(ctx,run=scan){
   }catch{ /* 故障只记录状态，不写入来源原文。 */ }
   Object.assign(event,reportMaintenance(ctx,event,dailyPermit));
   event.finishedAt=new Date().toISOString();
+  // 最新检查仍如实报告失败。仅带到下一轮核对，绝不把保留凭证当作本轮成功。
+  let previous
+  try{previous=get(ctx,'state/daily-run.json',null)}catch{}
+  const retained={}
+  for(const scope of ['general','quote']){
+    const proof=previous?.completions?.[scope]??previous?.lastValid?.[scope]
+    const at=Date.parse(proof?.record?.finishedAt)
+    if(proof?.domain===scope&&Number.isFinite(at)&&at<=started&&day(0,at)===day(0,started)&&
+       proof.digest===hash(json([proof.binding,proof.record])))retained[scope]=proof
+  }
+  // 发现阶段就被锁住时没有分域尝试，也不能抹掉同日可重核的独立依据。
+  if(!event.domains&&event.outcome==='retry'){
+    for(const scope of ['general','quote']){
+      if(retained[scope])continue
+      try{
+        const held=pendingLegacy(ctx,previous,scope,started)
+        if(held)retained[scope]=held
+      }catch{ /* 不生成完成状态 */ }
+    }
+  }
+  if(event.domains){
+    const completions={}
+    for(const [scope,prefix] of [['general',''],['quote','state/quote/']]){
+      try{
+        const skipped=event.domains[scope]?.outcome==='skipped'
+        const config=get(ctx,'global/consolidation.json'),manager=get(ctx,'global/management.json')
+        const period=get(ctx,prefix+'memory/last-period.json',null)
+        const args=[day(0,started),Date.now(),scope,period,config,manager]
+        const pending=skipped&&!retained[scope]?pendingLegacy(ctx,previous,scope,started):null
+        const proof=evidence(event,...args,skipped?retained[scope]??pending?.proof:null)
+        if(pending&&(pending.blocked||event.outcome==='retry')){
+          if(proof)retained[scope]=pending
+          continue
+        }
+        if(proof){completions[scope]=proof;delete retained[scope]}
+      }catch{ /* 凭证异常不能用旧检查结果补齐。 */ }
+    }
+    event.completions=completions
+  }
+  if(Object.keys(retained).length)event.lastValid=retained
   set(ctx,'state/daily-run.json',event);
   return event;
 }

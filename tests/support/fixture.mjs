@@ -5,7 +5,7 @@ import {paths,skill,inside,readJSON} from '../../scripts/engine/core.mjs';
 import {setup} from '../../scripts/setup.mjs';
 import {init} from '../../scripts/init-session.mjs';
 
-export function fixture(t){
+export function fixture(t,layout=false){
   const parent=fs.realpathSync(path.join(skill,'tests'));
   const home=fs.mkdtempSync(path.join(parent,'.sandbox-'));
   t.after(()=>{
@@ -13,7 +13,7 @@ export function fixture(t){
     assert(inside(parent,resolved)&&path.dirname(resolved)===parent&&/^\.sandbox-[\w-]+$/.test(path.basename(resolved)));
     fs.rmSync(resolved,{recursive:true,force:true,maxRetries:2});
   });
-  const ctx=paths({center:path.join(home,'center'),desktop:path.join(home,'desktop'),codex:path.join(home,'host'),project:path.join(home,'work'),native:path.join(home,'builtins'),self:false});
+  const ctx=paths({center:layout?path.join(home,'desktop/注意事项/全局规则管理'):path.join(home,'center'),desktop:path.join(home,'desktop'),codex:path.join(home,'host'),project:path.join(home,'work'),native:path.join(home,'builtins'),self:false});
   const pathFor=(base,file)=>path.join(ctx[base],file);
   const put=(base,file,body)=>{
     const where=pathFor(base,file);assert(inside(home,where));

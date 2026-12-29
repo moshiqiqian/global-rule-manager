@@ -1,3 +1,4 @@
+import {groupRoster} from '../sessions/groups.mjs';
 import {syncGroupIndex} from './group-index.mjs';
 import {publishArticleIndexes,articleNavigation} from './article-index.mjs';
 import {ccEntries,publishCCEntries} from '../claude/cc-entries.mjs';
@@ -22,14 +23,14 @@ function inventory(ctx,permit){
   const pins=new Map([...pinnedSessions(ctx),...managedEntries(ctx)].map(p=>[p.key,p]));
   const missing=new Set(get(ctx,'global/managed-sessions.json',{}).missing?.map(x=>x.key));
   const health={general:get(ctx,'state/dialogue-health.json',{}),quote:get(ctx,'state/quote/state/dialogue-health.json',{})};
-  const all=sessions(ctx);
+  const all=sessions(ctx),formal=groupRoster(ctx)?.formal;
   const rows=all.map(b=>{
     const pin=pins.get(b.key),h=health[b.scope],k='D-'+b.key;
     const progress=get(ctx,(b.scope==='quote'?'state/quote/':'')+'state/dialogue/'+b.key+'.json',null);
     const status=missing.has(b.key)||h.unavailable?.includes(k)?'unavailable':h.awaiting?.includes(k)?'awaiting':
       !pin||!progress||progress.key!==b.key?'pending':progress.limited?'limited':
       progress.offset<Number(progress.stamp.split('/')[2])?'partial':'processed';
-    const project=({lunwen:'论文',demo:'demo',home:'主目录'})[pin?.profile]||pin?.project||b.label;
+    const project=({lunwen:'论文',demo:'demo',home:'主目录'})[pin?.profile]||(b.groupRoles?.development&&formal?.get(b.key)?.project)||pin?.project||b.label;
     const title=sessionTitle(b,b.key===cfg.key?'综合主对话':project);
     const focus=typeof b.focus==='string'&&/^[\p{L}\p{N} ·、，和（）()_.-]{1,48}$/u.test(b.focus)?b.focus:'';
     return {platform:b.platform,owner:b.platform==='feishu'?'claude':b.platform,channel:b.platform==='feishu'||b.section==='飞书',title,focus,project,scope:b.scope,folder:b.folder,...(devMember(b)?{devQuality:true}:{}),...(isHostedCC(b)?{serverFolder:'~/'+ccPath(b.key)}:{}),manager:b.key===cfg.key,registered:pins.has(b.key),
@@ -42,6 +43,7 @@ function inventory(ctx,permit){
 export function listSessions(ctx){return inventory(ctx);}
 
 const rulesPage='management/对话规则清单.md';
+import {ledgerLinks} from '../automation/ledger.mjs';
 const tasks='[定时任务清单](../../通用/定时任务清单.md)';
 const summaryLine='[规则总索引](../INDEX.md) · '+tasks+' · [使用与维护](../../../工作积累/skill/global-rule-manager/references/使用与维护.md)';
 const order=['综合','报价','demo','论文','日常','飞书综合'];
@@ -106,7 +108,7 @@ export function publishManagement(ctx,permit){
       if(['主动汇报','CC共享记忆核验'].every(n=>fs.existsSync(target(ctx,'reports/'+n+'.md'))))doc.push('- [主动汇报](../reports/主动汇报.md) · [CC 共享记忆核验](../reports/CC共享记忆核验.md)','');
       if(rows.some(r=>r.manager&&r.title==='综合主对话'))doc.push('「综合主对话」是当前 Codex 管理入口的显示名。客户端使用自动截断的飞书链接作为标题，原始标题见该对话规则页。','');
     }
-    set(ctx,index,md.join('\n'));set(ctx,rulesPage,rules.join('\n'));
+    set(ctx,index,ledgerLinks(ctx.desktop,md.join('\n')));set(ctx,rulesPage,ledgerLinks(ctx.desktop,rules.join('\n')));
     // 两个检查批次完成后只合并状态和计数，不转存其他会话的正文或审批依据。
     const report='memory/对话经验与外置记忆.md',file=target(ctx,report);
     if(fs.existsSync(file)){

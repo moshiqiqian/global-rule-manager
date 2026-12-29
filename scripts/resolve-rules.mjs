@@ -1,3 +1,4 @@
+import {isLedger,ledgerInfo} from './automation/ledger.mjs';
 import {readGroups} from './memory/group-sync.mjs';
 import {extraIds} from './sessions/groups.mjs';
 import {devMember,devIds} from './engine/dev-quality.mjs';
@@ -18,8 +19,8 @@ import {describeFact} from './engine/experience.mjs';
 import {quoteDocuments} from './quote-documents.mjs';
 function validLocal(ctx,src){
   try{
-    const st=fs.statSync(fileOf(ctx,src),{bigint:true});
-    return st.isFile()&&st.nlink===1n&&st.size<=1048576n&&src.stamp===[st.mtimeNs,st.ctimeNs,st.size,st.ino].join('/');
+    const t01=isLedger(src),st=t01?ledgerInfo(ctx.desktop):fs.statSync(fileOf(ctx,src),{bigint:true});
+    return st.isFile()&&(t01||st.nlink===1n)&&st.size<=1048576n&&src.stamp===[st.mtimeNs,st.ctimeNs,st.size,st.ino].join('/');
   }catch{return false;}
 }
 function applicable(r,b){

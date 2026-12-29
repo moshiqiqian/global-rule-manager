@@ -1,4 +1,7 @@
+import {evidence} from './period-proof.mjs'
+import {readReport} from './experience-summary.mjs'
 // 本地晨报证据。只读约定的数据文件，不加载被检查项目的代码，不输出业务正文。
+import {workspaceHome} from '../engine/layout.mjs'
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -100,20 +103,24 @@ function work(readWork,doc,day,date){
     files,amounts,weekly:{stage:phase,at:local(week?.at),file:present,status:pick(weekRun?.status,['complete','retry','error','no-due-report'])},retry};
 }
 
-function memory(get,date){
+function memory(get,date,at,experience){
   const run=get('state/daily-run.json'),event=same(run?.finishedAt,date)?run:null;
   const alerts=event?.alerts;
   const domain=(key,prefix)=>{
-    const period=get(prefix+'memory/last-period.json'), info=event?.domains?.[key];
-    const complete=local(period?.periodStart)===date+'T00:00:00'&&same(period?.completedAt,date);
-    return {complete,at:complete?local(period.completedAt):null,sources:count(info?.sources),newCandidates:count(info?.newMemory)};
+    const period=get(prefix+'memory/last-period.json')
+    const proof=evidence(event,date,at,key,period,get('global/consolidation.json'),get('global/management.json'),
+      experience?.data?.consolidation?.[key==='general'?'普通':'报价']?.proof)
+    const complete=!!proof,info=proof?.record.domains[key]
+    return {complete,at:complete?local(period.completedAt):null,sources:complete?count(info.sources):null,newCandidates:complete?count(info.newMemory):null};
   };
   const server=get('state/server.json'),cc=get('state/cc-audit.json'),semantic=get('state/semantic.json');
   const report=get('reports/主动汇报.md')||'';
   const current=report.includes('最近检查时间为 '+date);
   const monday=valid(semantic?.lastMonday)&&semantic.lastMonday<=date?semantic.lastMonday:null;
-  return {at:local(event?.finishedAt),outcome:pick(event?.outcome,['completed','retry','skipped']),
-    general:domain('general',''),quote:domain('quote','state/quote/'),registered:count(event?.registered),
+  const general=domain('general',''),quote=domain('quote','state/quote/')
+  const incomplete=['completed','skipped'].includes(event?.outcome)&&(!general.complete||event.domains?.quote&&!quote.complete)
+  return {at:local(event?.finishedAt),outcome:incomplete?'retry':pick(event?.outcome,['completed','retry','skipped']),
+    general,quote,registered:count(event?.registered),
     failures:Array.isArray(alerts?.failures)?alerts.failures.length:null,open:count(alerts?.open),
     conflicts:current?count(Number(report.match(/含 (\d+) 组明确矛盾/)?.[1])):null,
     changedReviews:count(alerts?.delta?.rules),important:count(alerts?.important),
@@ -127,9 +134,14 @@ function memory(get,date){
 export function collect(date,{home=os.homedir(),load=read}={}){
   if(!valid(date))throw Error('invalid-date');
   const day=shift(date,-1);
-  const doc=f=>load(path.join(home,'Desktop',f));
+  // 迁移仅移动程序与记忆。原业务文档及 AppData 回执仍由原任务原位写入。
+  const runtime=workspaceHome(home),documents=path.join(home,'Desktop');
+  const doc=f=>load(path.join(documents,f));
   const localState=f=>load(path.join(home,'AppData/Local/WorkRecords',f));
-  return {date,day,...work(localState,doc,day,date),memory:memory(f=>doc('注意事项/全局规则管理/'+f),date),
+  const center=path.join(runtime,'注意事项/全局规则管理')
+  const now=Date.now(),at=beijing(now).startsWith(date)?now:Date.parse(date+'T08:30:00+08:00')
+  const experience=readReport(center,at)
+  return {date,day,experience,...work(localState,doc,day,date),memory:memory(f=>load(path.join(runtime,'注意事项/全局规则管理',f)),date,at,experience),
     note:'北京时间。null 表示无可靠证据或不适用。业绩按确认日，成交率按询价日。仅查本地回执与文档日期标记，另核正文、排班、系统任务、正式记忆及远端发布。'};
 }
 if(process.argv[1]&&fs.existsSync(process.argv[1])&&fs.realpathSync.native(process.argv[1])===fs.realpathSync.native(fileURLToPath(import.meta.url))){

@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import {target,get,main,paths,set,skill,withLock} from './engine/core.mjs';
 import {catalog,recordInventory,isQuoteDocument} from './catalog/catalog.mjs';
+import {ledgerLinks} from './automation/ledger.mjs';
 import {renderPage} from './reports/page.mjs';
 import {publishServer,serverSummary} from './server/server-report.mjs';
 
@@ -59,8 +60,8 @@ export function publish(ctx,cat){
   md.push('## 查阅约定','','所有对话都可按需查阅《报价规则》和《报价注意事项》。两份原件由报价对话维护。其他任务不会自动套用报价规则。','',
     '来源登记见 [sources.json](./global/sources.json)，已确认的覆盖关系见 [overrides.json](./global/overrides.json)。','');
   publishServer(ctx,cat,data.server,stateLabel);
-  set(ctx,'INDEX.md',md.join('\n'));
-  set(ctx,'规则族谱.html',renderPage(data,expanded));
+  set(ctx,'INDEX.md',ledgerLinks(ctx.desktop,md.join('\n')));
+  set(ctx,'规则族谱.html',ledgerLinks(ctx.desktop,renderPage(data,expanded)));
   return {nodes:data.rows.length,skills:data.enabled,cacheOnly:data.cache,sessions:data.sessions,page:path.join(ctx.center,'规则族谱.html')};
 }
 export function refresh(ctx){

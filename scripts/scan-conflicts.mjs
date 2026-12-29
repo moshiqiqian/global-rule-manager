@@ -1,4 +1,6 @@
-import {extraScopes} from './sessions/groups.mjs';
+import {protectDevelopment} from './sessions/development.mjs'
+import {isLedger,ledgerInfo,readLedger} from './automation/ledger.mjs';
+import {extraScopes,guardShared} from './sessions/groups.mjs';
 import {devScope} from './engine/dev-quality.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -63,16 +65,16 @@ function compareCache(ctx,opts,cat,prefix,initial,progress,commitFile,remote){
     const previous=entries[src.id];
     try {
       const f=fileOf(ctx,src);
-      const before=fs.statSync(f,{bigint:true});
-      if(!before.isFile()||before.size>1048576n||before.nlink>1n)fail('来源不符合读取约束');
+      const t01=isLedger(src),before=t01?ledgerInfo(ctx.desktop):fs.statSync(f,{bigint:true});
+      if(!before.isFile()||before.size>1048576n||(!t01&&before.nlink>1n))fail('来源不符合读取约束');
       const stamp=signature(before),meta=hash(json(src));
       counters.metadata++;
       if((!opts.verify||verified.has(src.id))&&previous?.stamp===stamp&&previous?.meta===meta&&previous.parser===parserVersion){
         counters.reused++;continue;
       }
       if(done>=opts.limit||Date.now()>=opts.deadline){interrupt=true;break;}
-      const bytes=fs.readFileSync(f);
-      if(signature(fs.statSync(f,{bigint:true}))!==stamp)fail('来源在读取期间变化');
+      const bytes=t01?readLedger(ctx.desktop):fs.readFileSync(f);
+      if(signature(t01?ledgerInfo(ctx.desktop):fs.statSync(f,{bigint:true}))!==stamp)fail('来源在读取期间变化');
       counters.bytes+=bytes.length;
       const digest=hash(bytes);counters.hashed++;done++;
       if(src.referenceHash&&digest!==src.referenceHash)fail('历史参考与已核验版本不一致');
@@ -116,6 +118,7 @@ export function scan(ctx,options={}){
   if(opts['if-due']&&(opts['local-only']||ctx.server))fail('周期核验不能跳过已登记的来源');
   if(opts.status)return periodStatus(ctx,prefix);
   return withLock(ctx,'maintenance',()=>{
+    if(!opts.quote){guardShared(ctx);protectDevelopment(ctx)}
     const period=opts['if-due']?periodStatus(ctx,prefix):null;
     if(period&&!period.due)return {complete:true,ran:false,period,hashed:0,parsed:0,bytes:0,reportWritten:false};
     const cat=catalog(ctx);

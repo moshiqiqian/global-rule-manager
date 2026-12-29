@@ -36,7 +36,9 @@ export function bootstrap(ctx){
   for(const rel of [...externalFolders,'conversations/codex',baseFolder(ctx,'claude'),claudeFeishu,'state/locks','state/bindings','reports/conflicts','reports/pending','plugins','memory/candidates'])
     fs.mkdirSync(target(ctx,rel),{recursive:true});
 }
+import {isLedger,ledgerInfo,ledgerPath} from '../automation/ledger.mjs';
 export function fileOf(ctx,source){
+  if(isLedger(source))return ledgerPath(ctx.desktop);
   const loc=source.locator||'';
   const colon=loc.indexOf(':'),root=loc.slice(0,colon),rest=loc.slice(colon+1);
   if(!['desktop','codex','native','server','center','project','skill'].includes(root)||!rest||rest.includes(':')||rest.includes('..')||path.isAbsolute(rest))fail('非法来源位置');
@@ -48,6 +50,7 @@ export function probe(ctx,s){
   if(!s.locator)return {...s,status:['外部插件','频道','技能链接'].includes(s.kind)?'registered':'group'};
   if(s.locator.startsWith('server:')&&!ctx.server)return {...s,status:'offline'};
   try{
+    if(isLedger(s))return {...s,status:ledgerInfo(ctx.desktop,true)?'ready':'missing'};
     const file=fileOf(ctx,s),info=file?fs.statSync(file,{throwIfNoEntry:false}):null;
     if(!info) return {...s,status:'missing'};
     if(s.kind==='记忆目录')return {...s,status:info.isDirectory()?'group':'blocked'};
