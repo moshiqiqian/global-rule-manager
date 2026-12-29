@@ -164,7 +164,7 @@ export function forgetLocked(ctx,b,permit,resume=false){
       set(ctx,'global/retired-sessions.json',{schema:1,items:[...banned.values()]});
     };
     check(banned.size<4096||resume);
-    if(!resume)save({...marker,pending:{label:b.label,scope:b.scope,name}});
+    if(!resume)save({...marker,pending:{label:b.label,scope:b.scope,name,title:b.title,section:b.section}});
     if(isHostedCC(b))removeCC(ctx,b);
     const ledger='state/client-roster.json',snapshot=get(ctx,ledger,null);
     if(snapshot){snapshot.entries=snapshot.entries.filter(p=>p.key!==b.key);set(ctx,ledger,snapshot);}
@@ -191,7 +191,7 @@ export function resumeCleanup(ctx,permit){
   const completed=[];
   for(const {platform,key,pending} of retiredSessions(ctx).values()){
     if(!pending)continue;
-    const b={platform,key,label:pending.label,scope:pending.scope};
+    const b={platform,key,label:pending.label,scope:pending.scope,title:pending.title,section:pending.section};
     b.folder=folderFor(b,pending.name,ctx);
     completed.push({...forgetLocked(ctx,b,permit,true),key});
   }

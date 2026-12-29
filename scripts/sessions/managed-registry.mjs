@@ -11,6 +11,7 @@ import {serverConfig} from '../server/server-catalog.mjs';
 import {retiredSessions,sessionTitle} from './session-identity.mjs';
 import {sessions} from '../catalog/catalog.mjs';
 import {forgetLocked,resumeCleanup} from './session-cleanup.mjs';
+import {alignCodex,migrateChannels} from './session-layout.mjs';
 import {readRoster} from './session-roster.mjs';
 import {binding} from '../init-session.mjs';
 import {sendProgram,liveRoster} from '../server/server.mjs';
@@ -57,6 +58,7 @@ export function refreshManaged(ctx,permit){
   if(!(permit===dailyPermit&&policy?.daily&&!hostThread(ctx)))requireManager(ctx);
   check(get(ctx,'global/dialogue.json',null)?.enabled===true);
   return withLock(ctx,'maintenance',()=>{
+    migrateChannels(ctx);
     const resumed=resumeCleanup(ctx,permit);
     let fixed=pinnedSessions(ctx);
     const retired=retiredSessions(ctx);
@@ -124,11 +126,12 @@ export function refreshManaged(ctx,permit){
     const missing=old.filter(p=>!all.has(p.key));
     // 未再次验证者不再读取历史。旧目录保留以便排查，不将失联悄悄解释为成功。
     const entries=[...all.values()].sort((a,b)=>a.key.localeCompare(b.key));
-    for(const p of entries)validateFolder(ctx,p);
+    const withTitle=p=>p.platform==='codex'?{...p,title:view.names.get(p.key)}:p;
+    for(const p of entries)validateFolder(ctx,withTitle(p));
     for(const b of targets)forgetLocked(ctx,b,permit);
     let created=0;
     for(const p of entries){
-      const r=register(ctx,p);
+      const r=register(ctx,withTitle(p));
       if(r.busy)fail('会话登记忙，稍后重试');
       if(r.created)created++;
     }
@@ -136,6 +139,10 @@ export function refreshManaged(ctx,permit){
     const names=view.names;
     for(const p of current){
       const b=binding(ctx,p),title=names.get(p.key);
+      if(b.platform==='codex'){
+        if(title||p.project==='飞书')alignCodex(ctx,b,p,title,b.key===policy.key);
+        continue;
+      }
       if(!title||title===b.title)continue;
       const rel=b.folder+'/scope.json',scope=get(ctx,rel);
       try{sessionTitle({...scope,title});}catch{continue;}

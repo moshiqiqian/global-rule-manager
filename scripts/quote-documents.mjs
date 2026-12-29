@@ -17,7 +17,7 @@ function locate(ctx,s){
 export function quoteDocuments(ctx){
   return quoteDocumentSources().map(s=>locate(ctx,s));
 }
-// 仅显式按编号查阅时打开原件。按行返回当前请求的内容，原文不写入中心。
+// 仅显式按编号查阅时打开原件。按行返回当前请求的内容，原文不另存到索引或记录。
 export function readQuoteDocument(ctx,{id,from=1,to}={}){
   if(!isQuoteDocument(id))fail('请指定 Q01 或 Q02');
   const valid=x=>/^[1-9][0-9]{0,6}$/.test(String(x));

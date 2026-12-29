@@ -15,7 +15,7 @@ test('冷启动与恢复只读取路由和绑定，原件及对话正文读取�
   const {reads,result}=countReads(()=>[init(ctx,{session:'brand-new',cwd}),init(ctx,{session:'brand-new',cwd})]);
   assert.equal(result[0].created,true);assert.equal(result[1].created,false);
   assert.equal(result[0].folder,result[1].folder);assert(result[0].text.length<180);
-  const allowed=/^(?:global\/routes\.json|state\/locks\/session-[0-9a-f]{8}\.lock|state\/bindings\/codex\/[0-9a-f]{20}\.json|conversations\/codex\/综合-[0-9a-f]{8}\/(?:sources|scope)\.json)$/;
+  const allowed=/^(?:global\/routes\.json|state\/locks\/session-[0-9a-f]{8}\.lock|state\/bindings\/codex\/[0-9a-f]{20}\.json|conversations\/codex\/待核名-[0-9a-f]{8}\/(?:sources|scope)\.json)$/;
   assert(reads.every(p=>allowed.test(path.relative(ctx.center,p).replaceAll('\\','/'))),reads.join(','));
   assert(!reads.some(p=>p.endsWith('.md')));
 });

@@ -44,7 +44,7 @@ test('原件按需单独读取，可按行查阅，不需要管理绑定，不�
   const orig=content(b.folder+'/inbox.md');
   const {reads,result}=countReads(()=>readQuoteDocument(ctx,{id:'Q01',from:3,to:3}));
   assert.equal(result.content,'NEW_SAMPLE_MARKER');
-  assert(!reads.some(f=>f.includes('报价注意事项.md')||f.includes(ctx.center)));
+  assert(!reads.some(f=>f.includes('报价注意事项.md')||f.startsWith(ctx.center+path.sep)&&f!==q));
   assert(readQuoteDocument(ctx,{id:'Q02'}).content.includes('隔离来源'));
   assert.equal(content(b.folder+'/inbox.md'),orig);
   assert(!scanText().includes('NEW_SAMPLE_MARKER'));

@@ -93,7 +93,7 @@
       "name": "报价规则",
       "kind": "规则",
       "scope": "quote",
-      "locator": "desktop:注意事项/报价/报价规则.md",
+      "locator": "center:外置记忆/报价/报价规则.md",
       "group": "quote",
       "parent": "G03",
       "relation": "报价限定"
@@ -103,7 +103,7 @@
       "name": "报价注意事项",
       "kind": "规则",
       "scope": "quote",
-      "locator": "desktop:注意事项/报价/报价注意事项.md",
+      "locator": "center:外置记忆/报价/报价注意事项.md",
       "group": "quote",
       "parent": "G03",
       "relation": "报价限定"

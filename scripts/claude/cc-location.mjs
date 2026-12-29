@@ -14,7 +14,11 @@ export function separated(ctx){
   if(cfg.schema!==1||cfg.platform!=='claude'||cfg.location!=='server')fail('CC 服务器存储登记无效');
   return true;
 }
+// 当前 feishu 连接器按 Claude 项目和频道核验。Codex 的飞书工作区仍是 Codex 身份。
+export const codexFeishu='conversations/codex/飞书';
+export const claudeFeishu='conversations/claude/飞书';
 export function baseFolder(ctx,platform){
+  if(platform==='feishu')return claudeFeishu;
   return platform==='claude'&&ctx&&separated(ctx)?ccIndex:'conversations/'+platform;
 }
 export const isCCFolder=folder=>folder?.startsWith(ccIndex+'/')===true;

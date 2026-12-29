@@ -2,7 +2,7 @@ import {ensure,fail,get,main,parse,paths,set,withLock} from './engine/core.mjs';
 import {isCCFolder} from './claude/cc-location.mjs';
 import {identity as ccIdentity,operate} from './claude/cc-store.mjs';
 import {binding,route} from './init-session.mjs';
-import {newFolder,pointerFor,sessionLock} from './sessions/session-folders.mjs';
+import {newFolder,pointerFor,sessionLock,placement} from './sessions/session-folders.mjs';
 import {retired} from './sessions/session-identity.mjs';
 import {liveRoster} from './server/server.mjs';
 import {normalizeRoster,pinnedSessions,profiles} from './server/hosted-pins.mjs';
@@ -11,7 +11,7 @@ export function validateFolder(ctx,p){
   if(!['codex','claude','feishu'].includes(p.platform)||!['综合','其他','日常','飞书综合','报价'].includes(p.label)||
       !/^[a-f0-9]{20}$/.test(p.key)||(p.scope||'general')!==(p.label==='报价'?'quote':'general'))fail('会话范围无效');
   const scope=p.scope||'general';
-  const b=binding(ctx,p),folder=b?.folder||newFolder(ctx,p);
+  const b=binding(ctx,p),folder=b?.folder||newFolder(ctx,{...p,...placement(p,p.title)});
   if(b&&(b.label!==p.label||b.scope!==scope||b.folder!==folder))fail('会话已有其他范围或频道');
   const old=get(ctx,folder+'/scope.json',null);
   if(old&&(old.platform!==p.platform||old.key!==p.key||old.label!==p.label||old.scope!==scope))fail('已有会话目录与核验结果不同');
@@ -23,7 +23,7 @@ export function register(ctx,p){
   return withLock(ctx,sessionLock(p),()=>{
     const {b,folder}=validateFolder(ctx,p);
     if(b)return {created:false};
-    const identity={schema:1,platform:p.platform,key:p.key,scope:p.scope||'general',label:p.label};
+    const identity={schema:1,platform:p.platform,key:p.key,scope:p.scope||'general',label:p.label,...placement(p,p.title)};
     const ids=route(ctx,identity),files={},remote=isCCFolder(folder);
     const spec={...identity,createdAt:new Date().toISOString()};
     const sources={schema:1,ids,local:['RULES.md','memory.md'],overrides:'global/overrides.json'};
@@ -40,7 +40,7 @@ export function register(ctx,p){
     }
     set(ctx,folder+'/sources.json',sources,true);
     set(ctx,folder+'/scope.json',spec,true);
-    set(ctx,'state/bindings/'+p.platform+'/'+p.key+'.json',pointerFor(p,folder),true);
+    set(ctx,'state/bindings/'+p.platform+'/'+p.key+'.json',pointerFor(identity,folder),true);
     return {created:true};
   });
 }

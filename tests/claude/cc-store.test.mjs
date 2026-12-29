@@ -120,12 +120,12 @@ test('仅 Claude 在启用后切换服务器，丢失配置不会退回桌面创
   assert.throws(()=>sessionLocator(a,'../memory.md'));
   for(const platform of ['codex','feishu']){
     const base=baseFolder(ctx,platform),folder=base+'/demo-12345678';
-    assert.equal(base,'conversations/'+platform);
+    assert.equal(base,platform==='feishu'?'conversations/claude/飞书':'conversations/codex');
     assert.equal(sessionLocator({platform,folder},'memory.md'),'center:'+folder+'/memory.md');
   }
   fs.mkdirSync(path.join(ctx.center,ccIndex),{recursive:true});
   fs.unlinkSync(path.join(ctx.center,ccSettings));
   assert.throws(()=>baseFolder(ctx,'claude'));
   assert.equal(baseFolder(ctx,'codex'),'conversations/codex');
-  assert.equal(baseFolder(ctx,'feishu'),'conversations/feishu');
+  assert.equal(baseFolder(ctx,'feishu'),'conversations/claude/飞书');
 });

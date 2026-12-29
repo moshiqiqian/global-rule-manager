@@ -25,9 +25,15 @@ export function checkCC(ctx){
   }
   return {sessions:remote.length,files:remote.length*archiveFiles.length,localMemoryFiles:0};
 }
-function snapshot(ctx,rows){
+function localArchives(ctx){
   const base=target(ctx,'conversations/claude');
   const names=fs.existsSync(base)?fs.readdirSync(base):[];
+  // 飞书拥有独立绑定。仅允许这一项作为保留目录，不跟随链接或读取其中的内容。
+  if(names.includes('飞书'))check(fs.lstatSync(target(ctx,'conversations/claude/飞书')).isDirectory());
+  return names.filter(n=>n!=='飞书');
+}
+function snapshot(ctx,rows){
+  const base=target(ctx,'conversations/claude'),names=localArchives(ctx);
   check(names.length===rows.length);
   return rows.map(b=>{
     const dir=target(ctx,b.folder);
@@ -66,17 +72,28 @@ export function migrateCC(ctx){
     check(fs.readdirSync(stage).length===rows.length&&!fs.existsSync(dest));
     fs.mkdirSync(base,{recursive:true});
     check(!fs.existsSync(archive)&&fs.realpathSync.native(base)===base);
-    const exists=fs.existsSync(old);
-    if(exists)fs.renameSync(old,archive);
+    const moved=[];
+    if(rows.length)fs.mkdirSync(archive);
     try{
+      for(const b of rows){
+        const from=target(ctx,b.folder),to=noLinks(path.join(archive,path.basename(from)),archive);
+        check(path.dirname(from)===old&&path.dirname(to)===archive&&!fs.existsSync(to));
+        fs.renameSync(from,to);
+        moved.push({from,to});
+      }
+      check(localArchives(ctx).length===0);
       fs.renameSync(stage,dest);
       check(set(ctx,ccSettings,{schema:1,platform:'claude',location:'server',migratedAt:new Date().toISOString()},true));
     }catch(e){
       if(fs.existsSync(dest)&&!fs.existsSync(stage))fs.renameSync(dest,stage);
-      if(exists&&!fs.existsSync(old))fs.renameSync(archive,old);
+      for(const {from,to} of moved.reverse()){
+        check(!fs.existsSync(from));
+        fs.renameSync(to,from);
+      }
+      if(rows.length)fs.rmdirSync(archive);
       throw e;
     }
-    return {sessions:rows.length,files:rows.length*archiveFiles.length,verified:true,archived:exists,localMemoryFiles:0};
+    return {sessions:rows.length,files:rows.length*archiveFiles.length,verified:true,archived:rows.length>0,localMemoryFiles:0};
   });
 }
 main(import.meta.url,()=>{

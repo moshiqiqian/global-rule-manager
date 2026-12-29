@@ -11,8 +11,8 @@ import {overlaps} from '../../scripts/engine/compare.mjs';
 
 test('开发和质检按已绑定会话共用一套外置记忆，改名不漂移，项目其他对话隔离',t=>{
   const {ctx,cwd,put}=fixture(t);
-  const file=d=>d.locator.slice('desktop:'.length);
-  for(const doc of devDocs)put('desktop',file(doc),'# '+doc.name+'\n- @rule language zh\n');
+  const file=d=>d.locator.slice('center:'.length);
+  for(const doc of devDocs)put('center',file(doc),'# '+doc.name+'\n- @rule language zh\n');
   const members=['developer','tester'];
   for(const session of members){
     const s=init(ctx,{session,cwd});
@@ -49,7 +49,7 @@ test('开发和质检按已绑定会话共用一套外置记忆，改名不漂�
     const matches=reconcile(spec,['language zh'],{D01:external});
     assert.equal(!!matches['language zh']?.covered,members.includes(session));
   }
-  put('desktop',file(devDocs[1]),'# 变化后须检查\n- @rule language en\n');
+  put('center',file(devDocs[1]),'# 变化后须检查\n- @rule language en\n');
   assert(resolve(ctx,{session:'tester',lessons:true}).lessons.pendingRefresh);
   assert(scan(ctx).complete);
   assert.match(resolve(ctx,{session:'developer'}).items.find(r=>r.id==='D02').pins[0].summary,/英文/);

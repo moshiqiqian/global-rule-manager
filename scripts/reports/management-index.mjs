@@ -1,3 +1,5 @@
+import {ccEntries,publishCCEntries} from '../claude/cc-entries.mjs';
+import {externalLink} from '../engine/external-paths.mjs';
 import {devMember,devLinks} from '../engine/dev-quality.mjs';
 import fs from 'node:fs';
 import {ccPath,isHostedCC} from '../claude/cc-location.mjs';
@@ -28,7 +30,7 @@ function inventory(ctx,permit){
     const project=({lunwen:'论文',demo:'demo',home:'主目录'})[pin?.profile]||pin?.project||b.label;
     const title=sessionTitle(b,b.key===cfg.key?'综合主对话':project);
     const focus=typeof b.focus==='string'&&/^[\p{L}\p{N} ·、，和（）()_.-]{1,48}$/u.test(b.focus)?b.focus:'';
-    return {platform:b.platform,title,focus,project,scope:b.scope,folder:b.folder,...(devMember(b)?{devQuality:true}:{}),...(isHostedCC(b)?{serverFolder:'~/'+ccPath(b.key)}:{}),manager:b.key===cfg.key,registered:pins.has(b.key),
+    return {platform:b.platform,owner:b.platform==='feishu'?'claude':b.platform,channel:b.platform==='feishu'||b.section==='飞书',title,focus,project,scope:b.scope,folder:b.folder,...(devMember(b)?{devQuality:true}:{}),...(isHostedCC(b)?{serverFolder:'~/'+ccPath(b.key)}:{}),manager:b.key===cfg.key,registered:pins.has(b.key),
       target:all.some(a=>a.key!==b.key&&a.key.startsWith(b.key.slice(0,8)))?b.key:b.key.slice(0,8),
       status,records:progress?.userRecords||0,signals:progress?.facts?.length||0,review:progress?.reviewLines?.length||0};
   });
@@ -48,7 +50,7 @@ function byProject(a,b){
     a.title.localeCompare(b.title,'zh-CN')||a.target.localeCompare(b.target);
 }
 function reportLinks(row){
-  if(row.serverFolder)return 'CC 服务器 · `'+row.serverFolder+'`';
+  if(row.serverFolder)return '[CC 服务器](../'+ccEntries+') · `'+row.serverFolder+'`';
   return [['规则','RULES'],['记忆','memory'],['收件箱','inbox'],['待办','pending'],['冲突','conflicts']]
     .map(([name,file])=>'['+name+'](../'+row.folder+'/'+file+'.md)').join(' · ');
 }
@@ -66,34 +68,35 @@ function ruleStatus(ctx,row){
 export function publishManagement(ctx,permit){
   return withLock(ctx,'maintenance',()=>{
     const {rows,...summary}=inventory(ctx,permit);
+    publishCCEntries(ctx,rows);
     const publicRows=[];
     const md=['# 全部对话','','[对话规则清单](./对话规则清单.md) · '+summaryLine,'',
       '已登记 **'+summary.registered+'** 个会话，最近一次巩固已处理 **'+summary.processed+'** 个。'+
       (summary.daily?'每天北京时间 00:00 核对新增会话、名称和已确认的删除记录，再处理各会话的新增内容。':''),'',
-      '按平台查找会话，点击同一行的规则、记忆或待办。已检查记录包含提炼时过滤的消息。',''];
+      '按实际运行端查找会话，飞书会话列在所属端的飞书项目中。点击同一行的规则、记忆或待办。已检查记录包含提炼时过滤的消息。',''];
     const rules=['# 对话规则清单','','[全部对话与巩固进度](./全部对话.md) · '+summaryLine,'',
       '点击会话名查看规则与依据。项目列标明工作区，任务提示仅适用于同类任务。',''];
-    for(const [p,name] of Object.entries(platformName)){
-      const group=rows.filter(r=>r.platform===p).sort(byProject);
+    for(const p of ['codex','claude']){
+      const group=rows.filter(r=>r.owner===p).sort((a,b)=>Number(a.channel)-Number(b.channel)||byProject(a,b));
       if(!group.length)continue;
-      const heading='## '+name+'（'+group.length+'）';
+      const heading='## '+platformName[p]+'（'+group.length+'）';
       md.push(heading,'','| 项目 | 会话名称 | 巩固状态 | 已检查记录 | 会话资料 |','|---|---|---|---:|---|');
       rules.push(heading,'','| 项目 | 会话名称 | 规则内容 | 依据 |','|---|---|---|---|');
       for(const row of group){
-        const project=p==='feishu'?'飞书':row.project;
+        const project=row.channel?'飞书':row.project;
         const name=row.title+(group.some(o=>o!==row&&o.title===row.title&&o.project===row.project)?' · '+row.target:'');
-        publicRows.push({...row,name:platformName[p]+' · '+name,status:states[row.status]});
+        publicRows.push({...row,name:platformName[p]+(row.channel?' · 飞书':'')+' · '+name,status:states[row.status]});
         const marker=row.manager?' **管理入口**':'';
         md.push('| '+[project,name+marker,states[row.status],row.records,reportLinks(row)+(row.devQuality?' · '+devLinks:'')].join(' | ')+' |');
-        const ruleLink=row.serverFolder?name:'['+name+'](../'+row.folder+'/RULES.md)';
+        const ruleLink=row.serverFolder?'['+name+'](../'+ccEntries+')':'['+name+'](../'+row.folder+'/RULES.md)';
         rules.push('| '+[project,ruleLink+marker,row.devQuality?devLinks:row.focus||'查看适用条款',ruleStatus(ctx,row)].join(' | ')+' |');
       }
       md.push('');rules.push('');
     }
     for(const doc of [md,rules]){
-      if(rows.some(x=>x.serverFolder))doc.push('CC 对话的规则、记忆、收件箱及报告存于服务器。进入对应 CC 对话，运行 /global-rule-manager 当前会话 即可查阅已确认内容。','');
+      if(rows.some(x=>x.serverFolder))doc.push('[Claude 服务器档案](../'+ccEntries+')中的规则、记忆、收件箱及报告保留在服务器。进入对应 CC 对话，运行 /global-rule-manager 当前会话 即可查阅已确认内容。','');
       doc.push('## 通用资料','','- '+tasks+'涵盖服务器、Windows 和 Claude 云端的任务登记。任务变动时更新同一份原件。','- [通用规则来源与状态](../INDEX.md) · [服务器来源核验](../reports/服务器接入.md)',
-       '- 所有会话均可按需查阅[报价规则](../../报价/报价规则.md)和[报价注意事项](../../报价/报价注意事项.md)。两份原件由报价会话维护。','');
+       '- 所有会话均可按需查阅'+externalLink('Q01')+'和'+externalLink('Q02')+'。两份原件由报价会话维护。','');
       if(['主动汇报','CC共享记忆核验'].every(n=>fs.existsSync(target(ctx,'reports/'+n+'.md'))))doc.push('- [主动汇报](../reports/主动汇报.md) · [CC 共享记忆核验](../reports/CC共享记忆核验.md)','');
       if(rows.some(r=>r.manager&&r.title==='综合主对话'))doc.push('「综合主对话」是当前 Codex 管理入口的显示名。客户端使用自动截断的飞书链接作为标题，原始标题见该对话规则页。','');
     }

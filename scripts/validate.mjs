@@ -147,6 +147,7 @@ export function validateManaged(ctx,cat=catalog(ctx),cache=get(ctx,'state/finger
   const pins=new Map([...fixed,...entries].map(p=>[p.key,p]));
   for(const p of pins.values()){
     const b=byKey.get(p.key);
+    if(p.platform==='codex')assert((p.project==='飞书')===(b?.section==='飞书'),'飞书目录与 Codex 工作区不一致');
     assert(b&&b.platform===p.platform&&b.label===p.label&&b.scope===(p.scope||'general'),'登记与对话绑定不一致');
   }
   for(const dir of cat.bound){
@@ -171,6 +172,9 @@ export function validateManaged(ctx,cat=catalog(ctx),cache=get(ctx,'state/finger
   const quote=authorized&&fs.existsSync(target(ctx,'state/quote/state'))?
     checkPartition(ctx,cat,true,pins,get(ctx,'state/quote/state/fingerprints.json'),get(ctx,'state/quote/state/summary.json')):null;
   if(authorized){
+    assert(!fs.existsSync(target(ctx,'conversations/feishu')),'旧版飞书目录尚未核验');
+    const entry=target(ctx,'conversations/claude/服务器档案.md');
+    if(fs.existsSync(entry))checkLinks(entry);
     const page=target(ctx,'management/全部对话.md');
     if(fs.existsSync(page))checkLinks(page);
     const rules=target(ctx,'management/对话规则清单.md');

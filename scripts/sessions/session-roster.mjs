@@ -5,7 +5,7 @@ import {idFor} from '../engine/core.mjs';
 import {secrets} from '../engine/policy.mjs';
 import {sendProgram} from '../server/server.mjs';
 
-// 名称只作展示。不能由名称推断会话身份、权限、目录或适用规则。
+// 名称只作展示。目录可用已核验的标题作前缀，归属、身份、权限与适用规则另行核对。
 // 该函数也在受控主机上运行，返回前由本机用同一份条件再次检查。
 export function safeTitle(value){
   if(typeof value!=='string'||value.length>80||/[\r\n\t]/.test(value))return '';

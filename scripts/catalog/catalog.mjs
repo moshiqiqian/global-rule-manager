@@ -1,6 +1,7 @@
+import {externalDoc,externalFolders} from '../engine/external-paths.mjs';
 import {devDocs,devMember,devScope} from '../engine/dev-quality.mjs';
 import fs from 'node:fs';
-import {baseFolder,sessionLocator} from '../claude/cc-location.mjs';
+import {baseFolder,sessionLocator,codexFeishu,claudeFeishu} from '../claude/cc-location.mjs';
 import {sessionTitle,platformName} from '../sessions/session-identity.mjs';
 import {folderFor} from '../sessions/session-folders.mjs';
 import path from 'node:path';
@@ -13,7 +14,7 @@ export const isQuoteDocument=id=>id==='Q01'||id==='Q02';
 export function quoteDocumentSources(){
   const rows=standard().nodes.filter(s=>isQuoteDocument(s.id));
   if(rows.length!==2||new Set(rows.map(s=>s.id)).size!==2||rows.some(s=>
-      s.scope!=='quote'||s.kind!=='规则'||s.locator!=='desktop:注意事项/报价/'+(s.id==='Q01'?'报价规则':'报价注意事项')+'.md'))
+      s.scope!=='quote'||s.kind!=='规则'||s.locator!==externalDoc(s.id).locator||s.name!==externalDoc(s.id).name))
     fail('请核对报价原件登记');
   return rows;
 }
@@ -31,7 +32,7 @@ export function bootstrap(ctx){
   set(ctx,'global/dialogue.json',{schema:1,enabled:false},true);
   set(ctx,'global/consolidation.json',{schema:1,timezone:'Asia/Shanghai',periodDays:1,localTime:'00:00',anchorDate:day(1)},true);
   set(ctx,'global/memory-allowlist.json',{schema:1,claude:['MEMORY.md'],codex:[]},true);
-  for(const rel of ['conversations/codex',baseFolder(ctx,'claude'),'conversations/feishu','state/locks','state/bindings','reports/conflicts','reports/pending','plugins','memory/candidates'])
+  for(const rel of [...externalFolders,'conversations/codex',baseFolder(ctx,'claude'),claudeFeishu,'state/locks','state/bindings','reports/conflicts','reports/pending','plugins','memory/candidates'])
     fs.mkdirSync(target(ctx,rel),{recursive:true});
 }
 export function fileOf(ctx,source){
@@ -100,15 +101,19 @@ function plugins(ctx,inventory){
 }
 export function sessions(ctx){
   const found=[];
-  for(const platform of ['codex','claude','feishu']){
-    const base=baseFolder(ctx,platform);
+  const roots=['codex','claude','feishu'].map(platform=>[platform,baseFolder(ctx,platform)]);
+  roots.push(['codex',codexFeishu]);
+  const seen=new Set();
+  for(const [platform,base] of roots){
     for(const dir of dirEntries(target(ctx,base))){
-      if(!dir.isDirectory()||dir.isSymbolicLink()||!/^[\p{Script=Han}a-zA-Z、]+-[0-9a-f]{8,20}$/u.test(dir.name))continue;
+      if(!dir.isDirectory()||dir.isSymbolicLink()||!/-(?:[0-9a-f]{8}|[0-9a-f]{12}|[0-9a-f]{20})$/.test(dir.name))continue;
       const folder=base+'/'+dir.name;
       const o=get(ctx,folder+'/scope.json',null);
       if(!o)continue;
       if(o.platform!==platform||!['general','quote'].includes(o.scope)||folderFor(o,dir.name,ctx)!==folder||
          (o.label==='报价')!==(o.scope==='quote'))fail('对话范围记录不合法');
+      if(seen.has(o.key))fail('同一稳定编号出现多个档案，保留原件等待核对');
+      seen.add(o.key);
       found.push({...o,folder});
     }
   }
@@ -148,7 +153,7 @@ export function catalog(ctx){
   }
   for(const b of bound){
     const id='C-'+b.key;
-    const desc={platform:b.platform,session:b.key,...(devMember(b)?{sharedMemory:devScope}:{}),scope:b.scope==='quote'?'quote':'session',label:b.label,group:'sessions',relation:'对话独有',name:platformName[b.platform]+' · '+sessionTitle(b)};
+    const desc={platform:b.platform,session:b.key,...(devMember(b)?{sharedMemory:devScope}:{}),scope:b.scope==='quote'?'quote':'session',label:b.label,group:'sessions',relation:'对话独有',name:(b.platform==='feishu'?'Claude Code · 飞书':b.section==='飞书'?'Codex · 飞书':platformName[b.platform])+' · '+sessionTitle(b)};
     for(const [suffix,file,kind] of [['','RULES.md','对话规则'],['-M','memory.md','记忆'],['-I','inbox.md','记忆收件箱']]){
       sources.push(probe(ctx,{...desc,id:id+suffix,parent:suffix?id:'C01',kind,locator:sessionLocator(b,file),name:desc.name+(suffix?' / '+kind:'')}));
     }
