@@ -1,3 +1,4 @@
+import {visibleLines} from './shared-markdown.mjs'
 import {expectedDevelopment} from '../sessions/development.mjs'
 import fs from 'node:fs'
 import {get,hash,target} from '../engine/core.mjs'
@@ -14,11 +15,10 @@ function section(ctx,[id,parent,title]){
  if(!s.isFile()||s.nlink!==1n||s.size>1048576n)return null
  const body=fs.readFileSync(f,'utf8'),after=fs.lstatSync(f,{bigint:true})
  if(['ino','dev','size','mtimeNs','ctimeNs','nlink'].some(k=>s[k]!==after[k]))return null
- let open=false,active=false,code=false,hits=0
+ let open=false,active=false,hits=0
  const lines=[]
- for(const line of body.split(/\r?\n/)){
-  if(/^\s*(?:\x60{3,}|~{3,})/.test(line)){code=!code;continue}
-  if(code)continue
+ for(const line of visibleLines(body)){
+  if(line===null)continue
   if(/^#{1,2} /.test(line))open=line==='## '+parent
   if(/^#{1,6} /.test(line)){
    active=open&&line==='### '+title

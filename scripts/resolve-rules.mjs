@@ -97,6 +97,7 @@ export function resolve(ctx,o={}){
     if(!o.topic||pins.length||!current||src.id==='T01'&&schedule)rows.push({id:src.id,name:src.name,ref:src.locator,status,
       ...(fromServer&&current?{checkedAt:view.checkedAt}:{}),...(src.id==='T01'||src.id==='H01'||historical?{authorizesAction:false}:{}),...(historical?{historical:true,originalMissing:true}:{}),pins});
   }
+  if(lessons&&groups.some(g=>g.pendingRefresh))lessons.pendingRefresh=true;
   if(lessons&&devMember(b)&&!devIds.every(id=>seen.has(id)))lessons.pendingRefresh=true;
   if(lessons&&b.scope==='quote'&&!['Q01','Q02'].every(id=>seen.has(id)))lessons.pendingRefresh=true;
   if(lessons&&(lessons.pendingRefresh||lessons.external.some(x=>!['已索引','上次核验'].includes(x.status)))){

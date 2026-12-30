@@ -1,3 +1,5 @@
+import {withWitnessHandles} from './witness-handles.mjs'
+import {pinWitnesses} from './continuity.mjs'
 import path from 'node:path'
 import fs from 'node:fs'
 import {check} from './snapshot.mjs'
@@ -57,7 +59,8 @@ export function validTable(text,body){
 }
 const read=f=>fs.existsSync(f)?fs.readFileSync(f,'utf8'):null
 function rollback(p,attempted){
- const {before,after}=JSON.parse(read(p.journal))
+ const journal=read(p.journal)
+ const {before,after}=JSON.parse(journal)
  check(Array.isArray(before)&&Array.isArray(after)&&before.length===4&&after.length===4,'旧事务需人工核对')
  const conflicts=[]
  p.files.forEach((f,i)=>{
@@ -68,34 +71,66 @@ function rollback(p,attempted){
   else fs.writeFileSync(f,before[i],{mode:0o600})
  })
  check(!conflicts.length,'派单事务有外部修改，保留现场待核 '+conflicts.join(','))
+ check(p.files.every((f,i)=>read(f)===before[i])&&read(p.journal)===journal,'回退后核验失败，保留日志')
  fs.unlinkSync(p.journal)
 }
-export function transaction(base,fn){
+export function recoverTransaction(base){
+ const p=paths(base)
+ fs.writeFileSync(p.lock,String(process.pid),{flag:'wx'})
+ try{
+  check(!fs.existsSync(p.json+'.witness.lock'),'成员见证写入中')
+  if(fs.existsSync(p.journal))rollback(p)
+ }
+ finally{fs.unlinkSync(p.lock)}
+}
+export function transaction(base,fn,guard=pinWitnesses(base),recheck){
+ guard()
  const p=paths(base)
  fs.mkdirSync(p.dir,{recursive:true})
  fs.writeFileSync(p.lock,String(process.pid),{flag:'wx'})
  const staged=[]
  try{
+  check(!fs.existsSync(p.json+'.witness.lock'),'成员见证写入中')
   if(fs.existsSync(p.journal))rollback(p)
+  guard()
   const before=p.files.map(read)
   const {data,result}=fn(before)
+  guard()
   p.files.forEach((f,i)=>{
    const tmp=f+'.tmp'
    fs.writeFileSync(tmp,data[i],{flag:'wx',mode:0o600})
    staged.push(tmp)
+   guard()
   })
   check(p.files.every((f,i)=>read(f)===before[i]),'派单文件被并发修改')
+  guard()
   const attempted=new Set()
-  fs.writeFileSync(p.journal,JSON.stringify({before,after:data}),{flag:'wx',mode:0o600})
+  const journal=JSON.stringify({before,after:data})
+  fs.writeFileSync(p.journal,journal,{flag:'wx',mode:0o600})
   try{
-   p.files.forEach((f,i)=>{
-    check(read(f)===before[i],'派单文件被并发修改')
-    attempted.add(i)
-    fs.renameSync(staged[i],f)
+   withWitnessHandles(guard.files,()=>{
+    recheck?.()
+    p.files.forEach((f,i)=>{
+     check(read(f)===before[i],'派单文件被并发修改')
+     guard()
+     attempted.add(i)
+     fs.renameSync(staged[i],f)
+     guard()
+    })
    })
+   recheck?.()
    check(p.files.every((f,i)=>read(f)===data[i]),'派单写入核验失败')
+   guard()
+   check(read(p.journal)===journal,'事务依据已变化')
    fs.unlinkSync(p.journal)
-  }catch(e){rollback(p,attempted);throw e}
+   guard()
+  }catch(e){
+   // 持有本次锁时才可恢复本次日志；外部改动不能被当作本次写入。
+   if(!fs.existsSync(p.journal))fs.writeFileSync(p.journal,journal,{flag:'wx',mode:0o600})
+   check(read(p.journal)===journal,'事务依据已变化，保留现场')
+   rollback(p,attempted)
+   throw e
+  }
   return result
  }finally{
   for(const tmp of staged)fs.rmSync(tmp,{force:true})

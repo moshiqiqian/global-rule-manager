@@ -1,6 +1,8 @@
 import {evidence,validRun,stamp} from './period-proof.mjs'
 import {claim,sha} from '../engine/claim.mjs'
 import {paths,withLock,fail} from '../engine/core.mjs'
+import {visibleLines,currentVisibility} from '../memory/shared-markdown.mjs'
+import {sourceState} from '../memory/group-source.mjs'
 import {approvedExamples} from '../memory/development-approval.mjs'
 import {effective,proposals,DecisionUnavailable} from '../memory/promotions.mjs'
 import {project} from './night-area.mjs'
@@ -59,6 +61,8 @@ export function summarizeFacts({page,items,keys,reviews,day,domain}){
 
 // 已有复盘表用受控标题和概括语呈现，不复制案例原文、工单、来源身份或私有记忆。
 export function datedCases(day,rules,notes,shared,approved){
+ rules=visibleLines(rules).join('\n')
+ notes=visibleLines(notes).join('\n')
  const section=notes.split(/^### 四项独立验收与反例[ \t]*\r?$/m)[1]?.split(/^#{1,3} /m)[0]||''
  if(!section.includes('以下案例来自 '+day+' 开发与质检复盘')||!/经[^，。；\r\n]{1,24}确认。/u.test(section)||/撤销|撤回|未批准|未确认|拒绝/.test(section.replace(/^\|.*$/gm,'')))return []
  return (approved?.entries||[]).filter(x=>shared.includes(x.text)&&rules.includes(x.check)&&section.includes('| '+x.topic+' |'))
@@ -108,6 +112,9 @@ function collectGroup(ctx,roster,id,items,reviews,day){
      page.membership!==hash(json(roles.sort()))||page.reviews!==hash(json(reviews))||
      !Array.isArray(page.rows)||!Array.isArray(page.rules))throw Error('group');
   if(!/^[a-f0-9]{64}$/.test(page.digest)||page.contentHash!==hash(json([page.digest,page.rules,page.rows])))throw Error('integrity')
+  const source=sourceState(ctx,id,cfg.owner)
+  if(!currentVisibility(page)||page.external!==source?.digest)throw Error('外置审批或来源已变，先刷新组索引')
+  if(source?.disabled)return {lessons:[],entries:[],questions:[],proposals:[],version:source.digest}
   const docs=groupDocs(id).map(d=>d.locator.slice('center:'.length));
   if(!docs.every(d=>page.proof?.[d]))throw Error('proof');
   // 非指定文档仅查文件元数据以验证投影，绝不打开对话、个人记忆或收件箱。
@@ -125,7 +132,7 @@ function collectGroup(ctx,roster,id,items,reviews,day){
   }
   const out=summarizeFacts({page,items:eligible,keys,reviews,day,domain});
   out.version=hash(json([id,page.owner,page.membership,page.digest,page.contentHash,page.proof,page.approval]))
-  const approved=id==='development'&&roster.formal?.leads.has(cfg.owner)?approvedExamples(ctx,cfg.owner,page.rules):null
+  const approved=!source&&id==='development'&&roster.formal?.leads.has(cfg.owner)?approvedExamples(ctx,cfg.owner,page.rules):null
   if(page.approval!==approved?.digest)throw Error('revoked')
   if(approved){
     const [a,b]=docs.map(d=>fs.readFileSync(target(ctx,d),'utf8'))

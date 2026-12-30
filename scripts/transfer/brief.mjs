@@ -1,3 +1,4 @@
+import {inspectTrail} from './continuity.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {check,inventory,cli,center} from './snapshot.mjs'
@@ -60,7 +61,7 @@ export function briefing({rows,from,target,dir,change={},send,adopt=false,onlyCh
  return {state,text}
 }
 export function deliveryPlan(r,from,version,change={}){
- check(version&&r?.verified&&r.active&&r.managerId===from,'身份或版本待核')
+ check(version&&r?.verified&&r.active&&r.managerId===from&&!inspectTrail(r),'身份或版本待核')
  check(!['待处理','已送达待复述'].includes(r.status),'等待原消息核实，不重发')
  check(r.version!==version||['明确未送达','待补训'].includes(r.status),'此版本已登记')
  check(!r.required||r.required===version||r.required===r.version,'只接受当前要求版本')
@@ -73,8 +74,14 @@ export function introduce(target,options){
  const rows=inventory(),from=bare(process.env.ORCA_AGENT_SESSION_ID)
  for(const id of [from,bare(target)]){
   const places=cli('agent','show','orca_session_id:'+id).places
-  check(places.length===1&&places[0].worktreeId===rows.find(r=>r.id===id)?.workspace,'工作区未核实')
+  const matches=rows.filter(r=>r.id===id)
+  check(matches.length===1&&places[0].worktreeId===matches[0].workspace&&
+   (places[0].title===undefined||places[0].title===matches[0].name),'工作区或会话名称未核实')
  }
+ const targets=rows.filter(r=>[from,bare(target)].includes(r.id))
+ const trees=cli('worktree','list').worktrees
+ check(targets.every(r=>trees.some(t=>t.id===r.workspace&&t.instanceId==null&&!t.isArchived&&t.path===r.path&&t.projectId===r.projectId)),
+  '带号工作区缺少独立激活及直属连续性依据')
  let onlyChanges=false,retry=false,generation=1
  const version=options.version
  if(options.deliver){

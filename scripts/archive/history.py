@@ -130,9 +130,12 @@ def read_candidate(file, current, platform, sid, side, before, legacy=None):
         return when, merged
 
 
-def recover(source, folder, out, platform, sid, side, choice=None, idle=3600, before_publish=None, legacy=None):
+def recover(source, folder, out, platform, sid, side, choice=None, idle=3600, before_publish=None, legacy=None, managed=False):
     require(re.fullmatch(r'[a-fA-F0-9-]{36}',sid) and source.stem.endswith(sid), 'identity mismatch')
-    require(folder.name == sid and folder.parent.name == side and folder.parent.parent.name == platform, 'scope mismatch')
+    if managed:
+        require(folder.name == side and folder.parent.name == '截断备份' and platform == 'Codex' and side == 'desktop' and not legacy, 'scope mismatch')
+    else:
+        require(folder.name == sid and folder.parent.name == side and folder.parent.parent.name == platform, 'scope mismatch')
     require(source.is_file() and not source.is_symlink(), 'source unavailable')
     version = source.stat()
     require(idle==0 or time.time()-version.st_mtime >= idle, 'busy')

@@ -6,7 +6,7 @@ import path from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import {fixture} from '../support/fixture.mjs'
 import {init} from '../../scripts/init-session.mjs'
-import {get,set} from '../../scripts/engine/core.mjs'
+import {get,set,hash} from '../../scripts/engine/core.mjs'
 import {syncGroupIndex} from '../../scripts/reports/group-index.mjs'
 const {sourceBundle}=await import('../../scripts/memory/development-approval.mjs').catch(()=>({}))
 import {resolve} from '../../scripts/resolve-rules.mjs'
@@ -16,7 +16,7 @@ import {validateManaged} from '../../scripts/validate.mjs'
 import {catalog} from '../../scripts/catalog/catalog.mjs'
 
 const topics=['验证完整流程','保全原始数据','异常恢复','真实使用者验收']
-function setup(t,n,installed=false){
+function setup(t,n,installed=false,extra=false){
  const {ctx,b,put}=fixture(t,true)
  if(installed)ctx.project=path.join(path.dirname(ctx.center),'sample-area','codex')
  ctx.testThread='unit-session'
@@ -43,6 +43,22 @@ function setup(t,n,installed=false){
   const a=add('开发','项目'+i,dev),q=add('质检',a.name,qa)
   a.pair=q.address;q.pair=a.address
  }
+ const outsiders=[]
+ if(extra==='split')for(const project of ['综合','测试','杂活','杂活']){
+  outsiders.push(add(project,'组外'+outsiders.length))
+  rows.pop()
+ }
+ if(extra){
+  const old=add('开发','历史实例',dev)
+  rows.pop()
+  const root=old.workspace,instanceId=randomUUID(),workspace=root+'::workspace:'+instanceId
+  domain.prepare("UPDATE agent_session_records SET record_json=json_set(record_json,'$.location.workspaceId',?) WHERE session_id=?").run(workspace,old.id)
+  const live={hostId:'local',displayName:'开发',path:old.path,id:root,projectId:old.projectId}
+  ctx.currentWorktrees={worktrees:[live]}
+  const archive=path.join(ctx.codex,'trees.json')
+  fs.writeFileSync(archive,JSON.stringify({worktrees:[live,{...live,id:workspace,instanceId,displayName:'杂活'}]}))
+  ctx.review={schema:1,archive,sha256:hash(fs.readFileSync(archive)),records:[{root,workspace,instanceId,key:old.key,id:old.id}]}
+ }
  native.close();domain.close()
  const save=()=>set(ctx,table,{schema:1,rows})
  save()
@@ -58,7 +74,7 @@ function setup(t,n,installed=false){
  if(sourceBundle)ctx.testDevelopmentDigest=sourceBundle(ctx,dev.key,rules).digest
  const refresh=()=>syncGroupIndex(ctx)
  const check=()=>true
- return {ctx,rows,save,refresh,check,cases,setRules,rules}
+ return {ctx,rows,save,refresh,check,cases,setRules,rules,outsiders}
 }
 import {publishManagement} from '../../scripts/reports/management-index.mjs'
 import {pathToFileURL} from 'node:url'
@@ -348,4 +364,289 @@ test('已核代次兼容无代次旧登记、升级和双侧合法停用',async 
  stopWithProof(peer)
  start()
  assert.deepEqual(child(),[rows.length-2,rows.length-2])
+})
+
+test('历史共享实例仅按双重工作区证据隔离，真实缺员仍拒绝',async t=>{
+ const {ctx,rows,refresh,save}=setup(t,2,false,true)
+ const {defaultRoot,protectDevelopment}=await import('../../scripts/sessions/development.mjs')
+ const proof=ctx.review,rel='state/instance-history.json'
+ assert.throws(()=>defaultRoot(ctx),/缩减/)
+ set(ctx,rel,proof)
+ for(let i=0;i<2;i++){
+  assert.equal(defaultRoot({...ctx}),ctx.project)
+  assert.equal(protectDevelopment(ctx).members.length,rows.length)
+  refresh()
+  assert.equal(groupRoster(ctx).formal.has(proof.records[0].key),false)
+ }
+ const before=fs.readFileSync(path.join(ctx.center,'management/主从对话.md'))
+ const tail=rows.splice(-2);save()
+ assert.throws(refresh)
+ assert.deepEqual(fs.readFileSync(path.join(ctx.center,'management/主从对话.md')),before)
+ rows.push(...tail);save()
+ for(const change of [{root:'wrong'},{id:'wrong'},{workspace:'wrong'}]){
+  set(ctx,rel,{...proof,records:[{...proof.records[0],...change}]})
+  assert.throws(()=>protectDevelopment(ctx))
+ }
+ set(ctx,rel,proof)
+ ctx.currentWorktrees.worktrees.push({id:proof.records[0].workspace})
+ assert.throws(()=>protectDevelopment(ctx))
+ ctx.currentWorktrees.worktrees.pop()
+ assert.equal(protectDevelopment(ctx).members.length,rows.length)
+})
+
+test('首次无见证，派单和登记同时漏同名一对仍应报缺',t=>{
+ const {ctx,rows,refresh,save}=setup(t,3)
+ const removed=rows.splice(-2)
+ save()
+ const key='global/managed-sessions.json',registry=get(ctx,key)
+ set(ctx,key,{...registry,entries:registry.entries.filter(p=>!removed.some(r=>r.key===p.key))})
+ assert.throws(refresh,/缩减|缺少|缺项/)
+})
+test('旧安装无表仍核原生主线程及已拆分实例，不能靠同目录归组',t=>{
+ const {ctx,rows,refresh}=setup(t,2,false,true)
+ const ledger='global/managed-sessions.json'
+ const pins=discoverCodex(ctx).entries
+ const old=get(ctx,ledger).entries.find(r=>r.key===ctx.review.records[0].key)
+ set(ctx,ledger,{schema:1,entries:[...pins.filter(r=>r.key!==old.key),old]})
+ fs.unlinkSync(path.join(ctx.center,'management/从对话派单表.json'))
+ assert.throws(refresh)
+ set(ctx,'state/instance-history.json',ctx.review)
+ refresh()
+ const roster=groupRoster(ctx)
+ assert.equal(roster.formal.size,rows.length-2)
+ assert.ok(!roster.formal.has(old.key))
+})
+
+test('两主管六对及组外四人、历史实例分离，重启仍核出处',t=>{
+ const {ctx,rows,refresh,save,outsiders}=setup(t,6,false,'split')
+ const ledger='global/managed-sessions.json',old=ctx.review.records[0].key
+ const entries=get(ctx,ledger).entries
+ assert.ok(entries.some(x=>x.key===old))
+ const envelope={hostScope:{hostIds:['local'],omittedHostIds:[]},truncated:false}
+ const file=ctx.review.archive
+ const prior=JSON.parse(fs.readFileSync(file))
+ fs.writeFileSync(file,JSON.stringify({...prior,...envelope,totalCount:prior.worktrees.length}))
+ ctx.review.sha256=hash(fs.readFileSync(file))
+ Object.assign(ctx.currentWorktrees,envelope,{totalCount:1})
+ assert.throws(refresh)
+ set(ctx,'state/instance-history.json',ctx.review)
+ const inspect=()=>{
+  refresh()
+  const roster=groupRoster(ctx)
+  assert.equal(roster.formal.size,rows.length-2)
+  assert.equal(roster.formal.has(old),false)
+  const shared=get(ctx,'state/group-memory/development-shared.json')
+  assert.ok(shared.digest)
+  for(const r of rows){
+   const source=get(ctx,r.folder+'/sources.json')
+   for(const id of ['D01','D02'])assert.ok(source.ids.includes(id))
+  }
+  for(const r of outsiders){
+   const ids=get(ctx,r.folder+'/sources.json',{ids:[]}).ids
+   assert.ok(!ids.includes('D01')&&!ids.includes('D02'))
+   assert.equal(roster.formal.has(r.key),false)
+  }
+  assert.ok(get(ctx,ledger).entries.some(x=>x.key===old))
+  return shared.digest
+ }
+ const version=inspect()
+ assert.equal(inspect(),version)
+ const script=[
+  "const {ctx,rows,outside,old}=JSON.parse((await import('node:fs')).readFileSync(0,'utf8'))",
+  "const {groupRoster,grouped}=await import('./scripts/sessions/groups.mjs')",
+  "const {get}=await import('./scripts/engine/core.mjs')",
+  "const roster=groupRoster(ctx),inTeam=k=>!!grouped(roster.pins.get(k),roster).groupRoles?.development",
+  "console.log(JSON.stringify([rows.filter(inTeam).length,outside.filter(inTeam).length,inTeam(old),get(ctx,'state/group-memory/development-shared.json').digest]))"
+ ].join('\n')
+ const proc=spawnSync(process.execPath,['--no-warnings','--input-type=module','-e',script],{encoding:'utf8',input:JSON.stringify({ctx,rows:rows.map(r=>r.key),outside:outsiders.map(r=>r.key),old})})
+ assert.equal(proc.status,0,proc.stderr)
+ assert.deepEqual(JSON.parse(proc.stdout),[rows.length,0,false,version])
+ console.log('scopeRestart',rows.length,outsiders.length,'old retained without group')
+ const before=fs.readFileSync(path.join(ctx.center,'management/主从对话.md'))
+ ctx.currentWorktrees.hostScope.omittedHostIds=['other']
+ assert.throws(refresh)
+ ctx.currentWorktrees.hostScope.omittedHostIds=[]
+ rows.pop();save()
+ assert.throws(refresh)
+ assert.deepEqual(fs.readFileSync(path.join(ctx.center,'management/主从对话.md')),before)
+})
+
+test('拆分旧实例带删除标记只隔离历史，活跃根冲突仍拒绝',async t=>{
+ const {ctx,rows,refresh,save}=setup(t,3,true,true)
+ const {defaultRoot,protectDevelopment}=await import('../../scripts/sessions/development.mjs')
+ const item=ctx.review.records[0]
+ set(ctx,'state/instance-history.json',ctx.review)
+ const d=new DatabaseSync(ctx.domainFile)
+ d.prepare('insert into agent_session_store_meta values (?,?)').run('chat.deleted:a',JSON.stringify({sessionIds:[item.id]}))
+ d.close()
+ const digest=hash(fs.readFileSync(ctx.review.archive))
+ for(let n=0;n<2;n++){
+  const fresh={...ctx}
+  assert.equal(defaultRoot(fresh),ctx.project)
+  assert.equal(protectDevelopment(fresh).members.length,rows.length)
+  assert.ok(fresh.inactiveHistory.has(item.key))
+  refresh()
+  assert.ok(get(ctx,'global/managed-sessions.json').entries.some(x=>x.key===item.key))
+ }
+ ctx.currentWorktrees.worktrees.push({id:item.workspace})
+ assert.throws(()=>protectDevelopment(ctx))
+ ctx.currentWorktrees.worktrees.pop()
+ rows.pop();save();assert.throws(refresh)
+ assert.equal(hash(fs.readFileSync(ctx.review.archive)),digest)
+})
+
+import {defaultRoot as verifiedRoot,protectDevelopment as protect} from '../../scripts/sessions/development.mjs'
+import {idFor} from '../../scripts/engine/core.mjs'
+import {refreshManaged} from '../../scripts/sessions/managed-registry.mjs'
+
+function splitHistory(t){
+ let db
+ t.after(()=>db?.close())
+ const lab=setup(t,2,true,true),{ctx,rows}=lab,item=ctx.review.records[0]
+ db=new DatabaseSync(ctx.domainFile)
+ const raw=id=>db.prepare('SELECT record_json FROM agent_session_records WHERE session_id=?').get(id).record_json
+ const prior=raw(item.id)
+ const thread=id=>JSON.parse(raw(id)).providerHandleChain.at(-1).handle.threadId
+ const old=thread(item.id),self=thread(rows.at(-1).id)
+ const remove=()=>db.prepare('DELETE FROM agent_session_records WHERE session_id=?').run(item.id)
+ const restore=()=>db.prepare('INSERT INTO agent_session_records VALUES(?,?)').run(item.id,prior)
+ const mark=(ids=[item.id],chatId='split')=>{
+  db.exec('DELETE FROM agent_session_store_meta')
+  db.prepare('INSERT INTO agent_session_store_meta VALUES(?,?)').run('chat.deleted:split',JSON.stringify({chatId,sessionIds:ids}))
+ }
+ const rel='state/instance-history.json',ledger='global/managed-sessions.json'
+ set(ctx,rel,ctx.review)
+ const bytes=()=>[ctx.review.archive,...[ledger,rel,'state/group-memory/development-shared.json',
+  'management/主从对话.md',...rows.map(x=>x.folder+'/sources.json')].map(f=>path.join(ctx.center,f))].map(f=>hash(fs.readFileSync(f)))
+ const restart=(testThread=self)=>{
+  const script=[
+   "const {ctx,root,old}=JSON.parse((await import('node:fs')).readFileSync(0,'utf8'))",
+   "if(ctx.self!==false)throw Error('isolated only')",
+   "const {defaultRoot}=await import(root+'sessions/development.mjs')",
+   "const {groupRoster}=await import(root+'sessions/groups.mjs')",
+   "const {resolve}=await import(root+'resolve-rules.mjs')",
+   "try{ctx.project=defaultRoot(ctx);const r=resolve(ctx,{lessons:true}),g=r.groups?.find(x=>x.id==='development');console.log(JSON.stringify([g?.version,g?.rules.length,g?.experiences.length,r.scopeIds.includes('D01')&&r.scopeIds.includes('D02'),groupRoster(ctx).formal.has(old)]))}catch(e){console.log(JSON.stringify(e.message))}"
+  ].join('\n')
+  const root=pathToFileURL(path.join(process.env.KEEPER_PACKAGE||skill,'scripts')+path.sep).href
+  const input=JSON.stringify({root,old:item.key,ctx:{...ctx,testThread,rootPins:undefined,inactiveHistory:undefined}})
+  const x=spawnSync(process.execPath,['--no-warnings','--input-type=module','--eval',script],{input,encoding:'utf8'})
+  assert.equal(x.status,0,x.stderr)
+  return JSON.parse(x.stdout)
+ }
+ return {...lab,item,db,old,self,remove,restore,mark,bytes,restart,rel,ledger,prior}
+}
+test('旧实例缺行有标仅保留历史，当前本人解析、同步及重启不授旧组权',t=>{
+ const {ctx,item,old,rows,mark,remove,restore,refresh,bytes,restart,ledger,save}=splitHistory(t)
+ refresh()
+ const before=bytes(),version=get(ctx,'state/group-memory/development-shared.json').digest
+ const expected=[version,4,4,true,false]
+ assert.deepEqual(restart(),expected)
+ mark();refresh()
+ assert.deepEqual(restart(),expected)
+ remove()
+ t.diagnostic('原宿主单行已移除，原生线程、管理登记、拆分资料、根与删除标记均保留')
+ for(let i=0;i<2;i++){
+  const fresh={...ctx,rootPins:undefined,inactiveHistory:undefined}
+  assert.equal(verifiedRoot(fresh),ctx.project)
+  assert.equal(protect(fresh).members.length,rows.length)
+  assert.ok(fresh.inactiveHistory.has(item.key))
+  refresh()
+  assert.deepEqual(restart(),expected)
+  assert.deepEqual(bytes(),before)
+ }
+ assert.match(restart(old),/历史/)
+ const last=rows.pop()
+ save()
+ assert.throws(refresh)
+ assert.deepEqual(get(ctx,ledger).entries.filter(x=>x.key===item.key).length,1)
+ rows.push(last);save()
+ restore()
+ mark([])
+ refresh()
+ assert.deepEqual(restart(),expected)
+ assert.deepEqual(bytes(),before)
+ t.diagnostic('正常、带标、缺行带标及恢复，属组版本不变，当前成员规则与经验各4，历史成员无组权')
+})
+test('旧实例缺行无标或证据冲突均停在同步前，伪标记不能代替本人身份',t=>{
+ const {ctx,item,refresh,bytes,mark,remove,restart,rows,db,prior,rel,old,ledger}=splitHistory(t)
+ refresh()
+ const before=bytes()
+ remove()
+ const deny=()=>{
+  assert.throws(refresh,/历史|缺少|冲突|待核/)
+  assert.deepEqual(bytes(),before)
+ }
+ deny()
+ mark([item.id+'-other']);deny()
+ mark(item.id);deny()
+ mark([item.id],'another');deny()
+ mark()
+ const native=new DatabaseSync(path.join(ctx.codex,'state_5.sqlite'))
+ try{
+  const change=native.prepare('UPDATE threads SET archived=? WHERE id=?')
+  assert.equal(change.run(1,old).changes,1)
+  deny()
+  change.run(0,old)
+ }finally{native.close()}
+ const composite=JSON.parse(prior)
+ composite.location.workspaceId=item.root
+ db.prepare('INSERT INTO agent_session_records VALUES(?,?)').run(randomUUID(),JSON.stringify(composite))
+ deny()
+ db.prepare('DELETE FROM agent_session_records WHERE record_json=?').run(JSON.stringify(composite))
+ db.prepare('INSERT INTO agent_session_records VALUES(?,?)').run(item.id,JSON.stringify({...composite,provider:'claude'}))
+ deny()
+ remove()
+ const pins='state/client-roster.json'
+ set(ctx,pins,{schema:1,entries:[{key:item.key,identity:idFor('orca\0codex\0'+rows[0].id)}]})
+ deny()
+ set(ctx,pins,{schema:1,entries:[{key:item.key,identity:idFor('orca\0codex\0'+item.id)}]})
+ const conflict={...ctx.review,records:[{...item,key:rows[2].key}]}
+ set(ctx,rel,conflict)
+ assert.throws(refresh,/历史|冲突|缩减/)
+ const original=get(ctx,ledger)
+ set(ctx,ledger,{...original,entries:original.entries.filter(p=>p.key!==item.key)})
+ assert.throws(refresh,/历史/)
+ set(ctx,ledger,original)
+ set(ctx,rel,ctx.review)
+ assert.ok(Array.isArray(restart()))
+ assert.deepEqual(bytes(),before)
+ t.diagnostic('无标、错号、错类型、错标识、原生失效、同键异宿主、同号错端、独立登记冲突、现役重叠均拒绝')
+})
+test('旧实例缺行有标的无表登记仍按两侧真实主线程核对',t=>{
+ const {ctx,rows,mark,remove,refresh,restart,ledger,item}=splitHistory(t)
+ const pins=discoverCodex(ctx).entries
+ set(ctx,ledger,{schema:1,entries:pins})
+ fs.unlinkSync(path.join(ctx.center,'management/从对话派单表.json'))
+ mark();remove()
+ refresh()
+ assert.equal(protect(ctx).members.length,rows.length)
+ assert.deepEqual(restart().slice(1),[4,4,true,false])
+ const nonHistorical=rows.at(-1).key
+ set(ctx,ledger,{schema:1,entries:pins.filter(p=>p.key!==nonHistorical)})
+ assert.throws(refresh,/缺少在用身份/)
+ assert.ok(get(ctx,ledger).entries.some(x=>x.key===item.key))
+})
+test('拆分历史标记不触发管理同步清档或自动退役',t=>{
+ const {ctx,mark,remove,item,ledger,refresh}=splitHistory(t)
+ refresh()
+ const main={key:get(ctx,'global/management.json').key,platform:'codex',label:'综合',scope:'general',day:'2026-01-01'}
+ const entries=[main,...discoverCodex(ctx).entries]
+ set(ctx,ledger,{schema:1,entries})
+ set(ctx,'global/dialogue.json',{schema:1,enabled:true})
+ assert.equal(ctx.self,false)
+ set(ctx,'global/server.json',{schema:1,enabled:true,transport:'ssh',alias:'demo-server'})
+ ctx.claudeTransport=()=>({entries:[],skipped:0})
+ const identity=idFor('orca\0codex\0'+item.id)
+ set(ctx,'state/client-roster.json',{schema:1,entries:[{key:item.key,identity}]})
+ ctx.rosterProvider=()=>({current:entries.filter(x=>x.key!==item.key).map(x=>x.key),verified:['codex'],deleted:[item.key],deletedIdentities:[identity]})
+ ctx.codexDiscovery=()=>({entries,skipped:0,children:0})
+ const file=path.join(ctx.center,'state/bindings/codex',item.key+'.json')
+ const prior=fs.readFileSync(file)
+ mark();remove()
+ const r=refreshManaged(ctx)
+ assert.equal(r.removed,0)
+ assert.deepEqual(fs.readFileSync(file),prior)
+ assert.ok(get(ctx,ledger).entries.some(p=>p.key===item.key))
+ assert.ok(!get(ctx,'global/retired-sessions.json',{items:[]}).items.some(p=>p.key===item.key))
+ assert.equal(groupRoster(ctx).formal.has(item.key),false)
 })

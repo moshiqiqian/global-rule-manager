@@ -251,6 +251,11 @@ test('development 两主与两组六专项共用单份原件，补齐旧登记�
   // 单凭派单表移除不能冲掉此前管理登记。确认排除项退出登记后才可重建。
   assert.throws(()=>syncGroupIndex(ctx),/名册缩减/);
   set(ctx,'global/managed-sessions.json',{schema:1,entries:[dev,qa,...people.slice(0,6)].map(pin)});
+  // 两个仍在根工作区的主线程只删登记不能证明已退出。
+  assert.throws(()=>syncGroupIndex(ctx),/名册缩减/);
+  const removed=new DatabaseSync(ctx.domainFile);
+  removed.prepare('INSERT INTO agent_session_store_meta VALUES(?,?)').run('chat.deleted:fixture',JSON.stringify({sessionIds:[old.id,wrong.id]}));
+  removed.close();
   syncGroupIndex(ctx);
   const index=fs.readFileSync(path.join(ctx.center,'management/主从对话.md'),'utf8');
   for(const name of ['开发','质检']){

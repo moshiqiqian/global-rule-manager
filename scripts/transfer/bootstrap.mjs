@@ -1,26 +1,32 @@
-import {desktopCodex} from './snapshot.mjs'
+import {projectGuide,reviewGuide} from './coordination.mjs'
+import {helperGuide} from './helper-guide.mjs'
 import path from 'node:path'
 import fs from 'node:fs'
 import {idFor} from '../engine/core.mjs'
-import {projects,groups,seal,check,inventory,cli} from './snapshot.mjs'
+import {projects,groups,seal,check} from './snapshot.mjs'
 
 const specialists=['记忆管理 Skill','报价插件','浏览器插件','AI 质检','Hexo 博客','临时开发任务']
 const responsibilities={
- 综合:'按语义派给业务主对话，其他执行事务交杂活。主对话复用所属项目专项，按原消息主动回信，不轮询。',
- 开发:'先核实主分支、最新提交与本地差异。实现和自测后交开发主对话转独立质检。按退回样例修复、回归、复检。',
- 质检:'同名专项独立复核相同源码版本。列明输入、预期、实际和证据，问题退交原开发专项，复检通过才可验收。',
- 测试:'隔离验证正常、异常和回归路径。保留可复现的输入与结果，区分模拟和实际环境。',
+ 调度:projectGuide,
+ 综合:'综合项目设调度主对话处理跨组协调，临时任务在独立调度项目。按语义派给业务主对话，其他执行事务交杂活。主对话复用所属项目专项，按原消息主动回信，不轮询。',
+ 开发:'先核实主分支、最新提交与本地差异。实现和自测后交开发主对话转独立质检。'+reviewGuide,
+ 质检:'同名专项先核真实接口，独立复核相同源码版本。场景、异常、预期、实际和证据分别记录。'+reviewGuide,
+ 测试:'先核真实接口，隔离验证正常、异常和回归路径。保留可复现的输入与结果，区分模拟和实际环境。'+reviewGuide,
  杂活:'承接其他明确执行事项。需要开发、审查或测试时交对应主对话。'
 }
-const common='优先查原件、接口和命令行。操作界面、对外发送、修改计划、发布及清理需要相应授权。仅访问当前身份和适用业务组。关闭标签不表示删除。'
+const common='按项目 → 工作区 → 对话核对归属。项目与默认工作区可共用目录，不另套同名层。当前目录不能证明对话绑定。优先查原件、接口和命令行。操作界面、对外发送、修改计划、发布及清理需要相应授权。仅访问当前身份和适用业务组。关闭标签不表示删除。零点按域核准增量和未决，按原号保全、处置与次期核验。外置只改唯一原件，组内按权限引用有效摘要，私记和未验内容不共享。'
+export function projectTemplate(project){
+ return Buffer.from('# '+project+'\n\n'+responsibilities[project]+'\n\n'+common+'\n\n'+helperGuide(project))
+}
 export function starter(){
  const sessions=[],files={'global/AGENTS.md':Buffer.from('# 工作约定\n\n'+common+'\n\n'+responsibilities.综合)}
+ files['projects/调度/AGENTS.md']=projectTemplate('调度')
  for(const project of projects){
-  const names=project==='综合'?['综合','开发','质检','测试']:project==='测试'?['国际机票质检测试']:project==='杂活'?['杂活']:specialists
-  files['projects/'+project+'/AGENTS.md']=Buffer.from('# '+project+'\n\n'+responsibilities[project]+'\n\n'+common)
+  const names=project==='综合'?['综合','开发','质检','测试','调度']:project==='测试'?['国际机票质检测试']:project==='杂活'?['杂活']:specialists
+  files['projects/'+project+'/AGENTS.md']=projectTemplate(project)
   for(const name of names){
    const key=idFor('template/'+project+'/'+name)
-   const group=['开发','质检'].includes(project)?'开发与质检':project==='杂活'?null:project
+   const group=name==='调度'?null:['开发','质检'].includes(project)?'开发与质检':project==='杂活'?null:project
    sessions.push({project,name,key,id:'template-'+key,manager:['综合','杂活'].includes(project)?'综合/综合':'综合/'+project,group})
    files['sessions/'+key+'/RULES.md']=Buffer.from('# '+name+'\n\n'+responsibilities[project==='综合'?name:project]+'\n\n首项任务前由直属主对话核验培训。')
    files['sessions/'+key+'/memory.md']=Buffer.from('# 已确认记忆\n')
@@ -32,27 +38,6 @@ export function starter(){
   files[base+'注意事项.md']=Buffer.from('# '+g+'注意事项\n\n'+common)
  }
  return seal({source:'public-template',blank:true,sessions,skipped:[],missing:[]},files)
-}
-export function chooseSource({blank,file,version,read,remote}){
- check(!(blank&&(file||version))&&!(file&&version),'只能选择一种初始化来源')
- if(blank)return starter()
- return file?read(file):remote().get(version)
-}
-export function discover(rows,live,root,blank=false){
- const matches=new Map()
- for(const r of rows){
-  const dir=path.resolve(root,r.project)
-  const same=live.filter(x=>x.project===r.project&&x.name===r.name)
-  const known=live.filter(x=>x.id===r.id||x.key===r.key)
-  check(same.length<=1&&known.length<=1,'同名或身份存在歧义 '+r.project+'/'+r.name)
-  if(!same.length&&!known.length)continue
-  const x=same[0]
-  check(x&&desktopCodex(x)&&x.projectId?.startsWith('repo:')&&x.workspace===x.projectId.slice(5)+'::'+x.path&&path.resolve(x.path)===dir&&
-   x.key?.match(/^[a-f0-9]{20}$/)&&x.id&&live.filter(y=>y.key===x.key||y.id===x.id).length===1,'身份与项目不符，暂停 '+r.name)
-  if(!blank)check(x===known[0]&&x.id===r.id&&x.key===r.key&&x.workspace===r.workspace&&r.projectId===x.projectId,'同名未核实，拒绝绑定旧记忆 '+r.name)
-  matches.set(r.project+'/'+r.name,x)
- }
- return matches
 }
 export function archiveOf(center,key){
  const base=path.join(center,'conversations/codex')
@@ -67,14 +52,4 @@ export function archiveOf(center,key){
  }
  check(matches.length<2,'同身份多份档案待核')
  return matches[0]||null
-}
-export function existingRows(){
- if(!process.env.APPDATA)throw Error('本机平台未核实')
- const file=path.join(process.env.APPDATA,'orca/agent-session-domain.db')
- if(!fs.existsSync(file)){
-  const list=cli('agent','list')
-  check(list.truncated===false&&list.agents.length===0&&!cli('worktree','list').worktrees.some(t=>projects.includes(t.displayName)),'无法核验旧会话，不自动视为空机')
-  return []
- }
- return inventory()
 }

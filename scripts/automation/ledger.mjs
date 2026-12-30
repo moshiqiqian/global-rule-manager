@@ -1,3 +1,6 @@
+import os from 'node:os'
+import {configured,checked} from '../engine/roots.mjs'
+import {workspaceHome} from '../engine/layout.mjs'
 import {spawnSync} from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -7,11 +10,24 @@ import {noLinks,hash,fail} from '../engine/core.mjs'
 export const ledger='注意事项/通用/定时任务清单.md'
 export const isLedger=s=>s.id==='T01'&&s.locator==='desktop:'+ledger
 const product='工作区与记忆管家'
-const stat=f=>fs.lstatSync(f,{bigint:true,throwIfNoEntry:false})
+const stat=f=>f&&fs.lstatSync(f,{bigint:true,throwIfNoEntry:false})
 const identity=s=>[s.dev,s.ino,s.birthtimeNs].join('/')
 const version=s=>[identity(s),s.size,s.mtimeNs,s.ctimeNs,s.nlink].join('/')
 const plain=s=>s?.isFile()&&s.size<=1048576n&&s.ino>0n
-function files(desk){
+const mapped=desk=>{
+ const home=os.homedir()
+ return path.relative(desk,workspaceHome(home))===''?configured(home):null
+}
+export const taskRoot=desk=>mapped(desk)?.tasks
+export const programRoot=desk=>{
+ const root=mapped(desk)?.skill
+ return root&&checked(path.join(root,'global-rule-manager'))
+}
+export const taskLedger=root=>checked(path.join(root,'定时任务清单.md'))
+function files(desk,legacy=false){
+ const root=!legacy&&taskRoot(desk)
+ if(root)return {main:taskLedger(root)}
+
  const base=path.basename(desk)===product?path.dirname(desk):desk
  const main=noLinks(path.join(base,ledger),base)
  const alias=noLinks(path.join(base,'本地资料库',product,'自动任务','定时任务清单.md'),base)
@@ -19,21 +35,22 @@ function files(desk){
 }
 export const ledgerPath=desk=>files(desk).main
 export function ledgerLinks(desk,text){
+ if(taskRoot(desk))return text.replaceAll(/(?:\.\.\/)+通用\/定时任务清单\.md/g,'{{tasks}}/定时任务清单.md')
  return path.basename(desk)===product?text.replaceAll('../通用/定时任务清单.md','../../../注意事项/通用/定时任务清单.md'):text
 }
-export function ledgerInfo(desk,optional=false){
- const {main,alias}=files(desk),a=stat(main),b=stat(alias)
+export function ledgerInfo(desk,optional=false,legacy=false){
+ const {main,alias}=files(desk,legacy),a=stat(main),b=stat(alias)
  if(!a&&!b&&optional)return null
  if(!plain(a)||(!b?a.nlink!==1n:!plain(b)||a.nlink!==2n||b.nlink!==2n||identity(a)!==identity(b)))
   fail('T01 正本和兼容入口不一致或有额外链接')
  return a
 }
-export function readLedger(desk){
- const a=ledgerInfo(desk),fd=fs.openSync(ledgerPath(desk),'r')
+export function readLedger(desk,legacy=false){
+ const a=ledgerInfo(desk,false,legacy),fd=fs.openSync(files(desk,legacy).main,'r')
  try{
   if(version(fs.fstatSync(fd,{bigint:true}))!==version(a))fail('T01 打开时已变化')
   const data=fs.readFileSync(fd)
-  if(BigInt(data.length)!==a.size||version(a)!==version(ledgerInfo(desk)))fail('T01 读取时已变化')
+  if(BigInt(data.length)!==a.size||version(a)!==version(ledgerInfo(desk,false,legacy)))fail('T01 读取时已变化')
   return data
  }finally{fs.closeSync(fd)}
 }
@@ -53,6 +70,7 @@ function remember(desk,expected){
 }
 // 只在明确纳管时修复外部编辑器换 inode 留下的旧入口。读取、扫描和预演均不改文件。
 export function linkLedger(desk){
+ if(taskRoot(desk))return !!ledgerInfo(desk,true)
  const {main,alias,receipt}=files(desk),a=stat(main),b=stat(alias)
  if(!a&&!b)return false
  if(!plain(a))fail('T01 正本缺失')

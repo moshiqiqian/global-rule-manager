@@ -4,6 +4,8 @@ import {requireManager} from '../catalog/access.mjs'
 import {sessions} from '../catalog/catalog.mjs'
 import {resolve} from '../resolve-rules.mjs'
 import {groupRoster,groupDocs} from '../sessions/groups.mjs'
+import {visibleLines} from '../memory/shared-markdown.mjs'
+import {sourceState,projectSource} from '../memory/group-source.mjs'
 import {approvedExamples} from '../memory/development-approval.mjs'
 import {expectedDevelopment,projects,verifyDevelopmentRoot,stoppedPair} from '../sessions/development.mjs'
 
@@ -13,7 +15,7 @@ function originals(ctx){
  return groupDocs('development').map(({id,locator})=>{
   const f=target(ctx,locator.slice(7)),s=fs.lstatSync(f,{bigint:true})
   if(!s.isFile()||s.nlink!==1n||s.size>1048576n)throw Error('共用原件异常')
-  const bytes=fs.readFileSync(f),lines=bytes.toString('utf8').split(/\r?\n/)
+  const bytes=fs.readFileSync(f),lines=visibleLines(bytes.toString('utf8')).filter(l=>l!==null)
   if(stamp(s)!==stamp(fs.lstatSync(f,{bigint:true})))throw Error('共用原件变化')
   const found=topics.filter(k=>lines.some(l=>{
    if(id==='D01')return l.includes(k)&&l.trim().length>k.length+8
@@ -69,6 +71,18 @@ export function developmentCheck(ctx){
    if(result.sources.length!==docs.length)errors.push('解析来源或正本版本不一致')
    result.rules=g.rules?.length??null
    result.experiences=g.experiences?.length??null
+   const approvedSource=sourceState(ctx,'development',registry?.owner)
+   if(approvedSource){
+    const view=projectSource(approvedSource,g.role,true)
+    if(approvedSource.disabled||approvedSource.digest!==g.version||g.issue||
+       JSON.stringify(view.references)!==JSON.stringify(g.references)||
+       JSON.stringify(view.exceptions)!==JSON.stringify(g.exceptions)||
+       JSON.stringify(view.experiences)!==JSON.stringify(g.experiences?.filter(e=>e.kind==='experience'))||
+       JSON.stringify(view.rules)!==JSON.stringify(g.rules?.slice(0,view.rules.length)))
+     errors.push('外置共享范围、引用、摘要或版本待核')
+    result.references=view.references
+    continue
+   }
    result.shortRules=topics.filter(k=>g.rules?.some(x=>x.startsWith(k)&&x.length>k.length+2))
    result.cases=docs.find(d=>d.id==='D02'&&result.sources.includes(d.id))?.found||[]
    for(const k of topics)if(!result.shortRules.includes(k)||!result.cases.includes(k)||!docs[0].found.includes(k))errors.push(k+'短条或案例缺失')

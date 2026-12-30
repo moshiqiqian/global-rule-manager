@@ -1,3 +1,4 @@
+import {resumeNight,stageNight} from './automation/night-check.mjs'
 import {pendingLegacy} from './briefing/experience-summary.mjs'
 import {evidence} from './briefing/period-proof.mjs';
 import {day,get,hash,json,main,parse,paths,set} from './engine/core.mjs';
@@ -78,15 +79,26 @@ export function processBoth(ctx,run=scan,daily=false){
   }
   return out;
 }
-export function runDaily(ctx,run=scan){
+export function runDaily(ctx,run=scan,nightHost=null){
   const started=Date.now();
   const event={schema:1,startedAt:new Date(started).toISOString(),batches:0,outcome:'retry',reason:'error'};
   try{
     const settings=get(ctx,'global/consolidation.json');
     if(settings.periodDays!==1||settings.localTime!=='00:00'||settings.timezone!=='Asia/Shanghai')
       event.reason='configuration';
-    else Object.assign(event,managerPolicy(ctx)?.daily?processBoth(ctx,run,true):
-      runDomain(ctx,run,false,true,started+8*60*1000));
+    else {
+      const both=managerPolicy(ctx)?.daily
+      Object.assign(event,both?processBoth(ctx,run,true):runDomain(ctx,run,false,true,started+8*60*1000))
+      event.night={}
+      for(const scope of both?['general','quote']:['general']){
+        const part=event.domains?.[scope]??event
+        if(part.reason==='not-due'||!event.domains&&both)continue
+        try{
+          if(part.outcome==='retry')stageNight(ctx,scope,{runtime:part.reason})
+          event.night[scope]=resumeNight(ctx,scope,nightHost,started,dailyPermit)
+        }catch{event.night[scope]={unavailable:true}}
+      }
+    }
   }catch{ /* 故障只记录状态，不写入来源原文。 */ }
   Object.assign(event,reportMaintenance(ctx,event,dailyPermit));
   event.finishedAt=new Date().toISOString();

@@ -9,6 +9,7 @@ import path from 'node:path';
 import {projectStatus,serverConfig,serverPlugins,recentServerView} from '../server/server-catalog.mjs';
 import {day,dirEntries,get,idFor,readJSON,noLinks,skill,safeID,set,sortID,target,fail} from '../engine/core.mjs';
 
+import {localLineage} from './local-lineage.mjs';
 const standard=()=>readJSON(path.join(skill,'references','lineage.json'));
 // 业务归属决定默认路由。两个原件另有面向所有对话的按需查阅入口。
 export const isQuoteDocument=id=>id==='Q01'||id==='Q02';
@@ -134,7 +135,8 @@ function originalOrReference(ctx,s){
 }
 export function catalog(ctx){
   const saved=get(ctx,'global/sources.json');
-  const base=standard().nodes;
+  const standardDoc=standard();
+  const {nodes:base,adaptation}=localLineage(ctx.center,standardDoc,saved);
   if(JSON.stringify(saved.nodes)!==JSON.stringify(base))fail('登记的来源与安全范围不符');
   const sources=base.map(s=>originalOrReference(ctx,s));
   const config=serverConfig(ctx);
@@ -152,7 +154,7 @@ export function catalog(ctx){
     for(const name of mem[platform]||[]){
       if(!safeName(name)||!/^[-_.a-zA-Z0-9]+\.md$/.test(name)||name==='feishu-conversation-rules.md')continue;
       const isClaude=platform==='claude';
-      sources.push(probe(ctx,{id:'M-'+idFor(platform+name),name,kind:'记忆',scope:platform,parent:isClaude?'M01':'G01',group:platform,relation:'明确登记的记忆文件',locator:(isClaude?'server:.claude/projects/-home-demo/memory/':'codex:memories/')+name}));
+      sources.push(probe(ctx,{id:'M-'+idFor(platform+name),name,kind:'记忆',scope:platform,parent:isClaude?'M01':'G01',group:platform,relation:'明确登记的记忆文件',locator:(isClaude?base.find(s=>s.id==='M01').locator:'codex:memories/')+name}));
     }
   }
   for(const [loc,scope,label] of [['codex:AGENTS.override.md','codex','Codex 用户覆盖文件'],['project:AGENTS.md','codex','工作区规则'],['project:综合/AGENTS.md','general-project','综合项目规则'],['project:报价/AGENTS.md','quote','报价项目规则']]){
@@ -166,9 +168,13 @@ export function catalog(ctx){
       sources.push(probe(ctx,{...desc,id:id+suffix,parent:suffix?id:'C01',kind,locator:sessionLocator(b,file),name:desc.name+(suffix?' / '+kind:'')}));
     }
   }
+  // 旧端缓存按来源编号登记。定位变化后不能把旧目录的已连接状态挂到新定位上。
   const view=recentServerView(ctx,config);
-  const all=[...sources.map(s=>!config?s:projectStatus(s,view)),...rows];
+  const moved=adaptation?.request.changes.some(c=>c.id==='M01');
+  const affected=s=>moved&&(s.id==='M01'||s.parent==='M01');
+  const all=[...sources.map(s=>!config?s:projectStatus(s,affected(s)?null:view)),...rows];
   if(new Set(all.map(s=>s.id)).size!==all.length)fail('发现重复来源标识');
+  if(adaptation&&localLineage(ctx.center,standard(),saved).adaptation?.proof!==adaptation.proof)fail('本机适配读取期间已变化');
   return {all,bound,plugins:rows};
 }
 export function recordInventory(ctx,cat){

@@ -7,7 +7,7 @@ import {ledgerPath,readLedger} from './ledger.mjs'
 import {tasks,verifiedAction} from './tasks.mjs'
 import {scheduledArgs} from './windows-schedule.mjs'
 
-const windows=Object.keys(tasks)
+const windows=Object.keys(tasks).filter(id=>id!=='summary') // 原四项切换模板不接管总结
 const limits={daily:'daily',weekly:'weekly',memory:'memory'}
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const ps=(script,params)=>{

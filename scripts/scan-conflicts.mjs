@@ -9,6 +9,7 @@ import {extract} from './engine/policy.mjs';
 import {analyze} from './engine/compare.mjs';
 import {publish} from './lineage.mjs';
 import {consolidate} from './memory/memory.mjs';
+import {stageNight} from './automation/night-check.mjs'
 import {periodStatus,markCompleted} from './automation/cadence.mjs';
 import {checkChanges} from './catalog/changes.mjs';
 import {dialogueBatch,publishLearning} from './memory/dialogue.mjs';
@@ -158,6 +159,7 @@ export function scan(ctx,options={}){
     publishLearning(ctx,learning,memory,opts.quote);
     const changed=!!(dirty.size||counters.unchangedHash||reviews||initial.overrides!==overrideHash||learning.changes.size);
     const generation=initial.generation+(changed?1:0);
+    if(period)stageNight(ctx,opts.quote?'quote':'general',{findings,entries,dirty,gaps,limited})
     if(changed)set(ctx,state,{schema:1,generation,overrides:overrideHash,entries,findings,queue,memory:memory.candidates,dialogueMarks:learning.marks});
     set(ctx,checkpoint,{schema:1,completedGeneration:generation,complete:true});
     const summary={complete:true,tracked:coverage.length,open:result.open,candidates:result.candidates,gaps,limited,waiting:queue.length,expiryWarnings:changes.expired.length,reportId:result.reportId,quote:opts.quote};

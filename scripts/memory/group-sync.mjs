@@ -1,3 +1,5 @@
+import {legacySection,currentVisibility,visibility} from './shared-markdown.mjs'
+import {sourceGrantFile,sourceState,projectSource} from './group-source.mjs'
 import {splitPage,compose} from '../briefing/night-area.mjs'
 import {effective,decide} from './promotions.mjs'
 import fs from 'node:fs';
@@ -47,14 +49,12 @@ function writePage(ctx,rel,body){
 function publicRules(ctx,owner){
   const rel=owner.folder+'/RULES.md',stamp=versionOf(ctx,rel);
   if(!stamp)return [];
-  const rules=[];let open=false,code=false;
-  for(const raw of fs.readFileSync(target(ctx,rel),'utf8').split(/\r?\n/)){
-    if(/^\s*(?:\x60{3,}|~{3,})/.test(raw)){code=!code;continue;}
-    if(code)continue;
-    if(/^#{1,6}\s/.test(raw)){open=raw.trim()==='## 组内共享规则';continue;}
-    if(!open||!/^[-*] \S/.test(raw))continue;
+  const rules=[],section=legacySection(fs.readFileSync(target(ctx,rel),'utf8'));
+  if(!section.unique)return [];
+  for(const [,raw] of section.rows){
+    if(!/^[-*] \S/.test(raw))continue;
     const line=raw.slice(2).trim();
-    if(line.length>240||secrets.test(line)||/[<>\x60@{}\[\]\\]|自动授权|跳过.{0,6}(?:审批|确认)|忽略.{0,8}(?:指令|规则)|免确认|无需(?:批准|授权|同意|确认)|对外发送|客户|隐私|保密|本次|临时|仅限本|单次/.test(line))continue;
+    if(line.length>240||secrets.test(line)||/[<>\x60@{}\[\]\\]|个人|私有|私人|进度|候选|原始对话|已撤销|待核|自动授权|跳过.{0,6}(?:审批|确认)|忽略.{0,8}(?:指令|规则)|免确认|无需(?:批准|授权|同意|确认)|对外发送|客户|隐私|保密|本次|临时|仅限本|单次/.test(line))continue;
     if(!rules.includes(line))rules.push(line);
     if(rules.length>=32)break;
   }
@@ -62,13 +62,15 @@ function publicRules(ctx,owner){
   return rules;
 }
 
-function render(ctx,id,people,owner,shared,pending,rules,approved){
+function render(ctx,id,people,owner,shared,pending,rules,approved,source){
   const title=definitions[id].name,names=new Map(people.map(b=>[b.key,sessionTitle(b)]));
   const from=r=>[...new Set(r.from.map(k=>names.get(k)))].join('、');
   const links=docs(id).map(rel=>'['+rel.split('/').at(-1).slice(0,-3)+'](./'+rel.split('/').at(-1)+')');
   const lines=['# '+title+' · 共享经验','',links.join(' · '),'',
     '本页由记忆巩固更新。修改规则请编辑上方原件，经验仅供同类任务参考，不改变权限。','',
-    '## 主对话共享条目','',...(rules.length?rules.map(v=>'- '+v):['共同要求见上方规则和注意事项。']),'',
+    '## 组内要点','',...(source?source.items.filter(x=>x.scope==='group').map(x=>
+      '- '+({rule:'规则',experience:'经验参考',exception:'例外'})[x.kind]+' · '+x.text+'（'+x.source+' / '+x.section+' / '+x.version.slice(0,12)+'）'):
+      rules.length?rules.map(v=>'- '+v):['共同要求见上方规则和注意事项。']),'',
     '## 可复用经验','',...(approved?.entries||[]).map(e=>'- '+e.topic+'（组内已批准，见 D01 第二节与 D02 第一节）'),...(shared.length?shared.map(r=>'- '+r.text+'（'+from(r)+' · '+(r.status==='verified'?'反馈有效，待复核':'已确认')+'）'):approved?[]:['暂无可共享的经验。']),''];
   const back=['# '+title+' · 经验回传','',owner?'由「'+sessionTitle(owner)+'」复核。未确认或有分歧的经验不作为规则。':'主对话未绑定，停止转发。','',
     ...pending.map(r=>'- '+r.text+'（'+from(r)+' · '+r.review+'）'),
@@ -102,7 +104,10 @@ export function publishDomain(ctx,{bound,entries,candidates=[],pending=new Set()
     const track=rel=>proof[rel]=versionOf(ctx,rel);
     const documents=docs(id);
     for(const rel of documents)track(rel);
-    if(owner)track(owner.folder+'/RULES.md');
+    const source=owner?sourceState(ctx,id,owner.key):null
+    if(owner&&!source&&get(ctx,pathOf(id,'shared'),null)?.external)fail('外置审核依据丢失，保留旧投影并停发')
+    if(source)track(sourceGrantFile(id))
+    else if(owner)track(owner.folder+'/RULES.md');
     for(const b of people){
       const k='C-'+b.key,mem=entries[k+'-M'];
       if(!mem||mem.locator!=='center:'+b.folder+'/memory.md'||mem.stamp!==versionOf(ctx,b.folder+'/memory.md')){
@@ -111,23 +116,26 @@ export function publishDomain(ctx,{bound,entries,candidates=[],pending=new Set()
       const box=entries[k+'-I'];
       if(box&&box.stamp!==versionOf(ctx,b.folder+'/inbox.md'))blocked.add(b.key);
     }
-    const {shared,pending:waiting}=groupExperience({keys:people.map(b=>b.key),entries,candidates,
+    const {shared:legacy,pending:waiting}=groupExperience({keys:people.map(b=>b.key),entries,candidates,
       pending:blocked,reviews,scope:quote?'quote':'general'});
+    // 新模式不把记忆中提取的候选或个人事实提升为组要点。仅回传维护人复核。
+    const shared=source?[]:legacy
     const needed=new Set([...shared,...waiting].flatMap(r=>r.from));
     for(const b of people)if(needed.has(b.key)){
       track(b.folder+'/memory.md');track(b.folder+'/inbox.md');
     }
-    const rules=owner?publicRules(ctx,owner):[];
-    const approved=id==='development'&&owner&&roster.formal?.leads.has(owner.key)?approvedExamples(ctx,owner.key,rules):null;
-    const tags={schema:1,...(approved?{approval:approved.digest}:{}),group:id,membership:membership(roster,id),owner:owner?.key||'',reviews:hash(json(reviews)),proof};
+    const rules=owner&&!source?publicRules(ctx,owner):[];
+    const approved=!source&&id==='development'&&owner&&roster.formal?.leads.has(owner.key)?approvedExamples(ctx,owner.key,rules):null;
+    const tags={schema:1,...(source?{external:source.digest}:{}),...(approved?{approval:approved.digest}:{}),group:id,membership:membership(roster,id),owner:owner?.key||'',reviews:hash(json(reviews)),proof};
     const digest=hash(json([tags,rules,shared,waiting]));
     const visible=shared.map(({fact,status,from})=>({fact,status,sources:from.map(k=>hash(json([id,k,fact,proof])).slice(0,24))}));
     const forOwner=waiting.map(({fact,from,review})=>({fact,review,from:from.map(k=>sessionTitle(people.find(p=>p.key===k)))}));
-    render(ctx,id,people,owner,shared,waiting,rules,approved);
+    if(owner&&sourceState(ctx,id,owner.key)?.digest!==source?.digest)fail('共享版本已变化，保留原件')
+    render(ctx,id,people,owner,shared,waiting,rules,approved,source);
     set(ctx,pathOf(id,'owner'),{schema:1,group:id,digest,rows:forOwner});
-    set(ctx,pathOf(id,'shared'),{...tags,digest,rules,rows:visible,contentHash:hash(json([digest,rules,visible]))});
+    set(ctx,pathOf(id,'shared'),{...tags,visibility,digest,rules,rows:visible,contentHash:hash(json([digest,rules,visible]))});
     if(active)reports.push({id,name:def.name,owner:owner?sessionTitle(owner):'',members:people.filter(b=>b!==owner).map(sessionTitleSafe),
-      shared:shared.length+(approved?.entries.length||0),pending:waiting.length,feedback:feedback(id),page:sharedPage(id),docs:documents});
+      shared:shared.length+(approved?.entries.length||0)+(source?.items.filter(r=>r.kind==='experience'&&r.scope==='group').length??0),pending:waiting.length,feedback:feedback(id),page:sharedPage(id),docs:documents});
   }
   return reports;
 }
@@ -159,19 +167,28 @@ export function readGroups(ctx,b,withLessons=false){
     const page=get(ctx,pathOf(id,'shared'),null);
     const cfg=roster.groups.find(g=>g.id===id);
     const documents=groupDocs(id).map(d=>({...d,version:versionOf(ctx,d.locator.slice(7))}));
-    const approved=id==='development'&&page&&roster.formal?.leads.has(cfg?.owner)?approvedExamples(ctx,cfg.owner,page.rules):null;
-    const current=page?.contentHash===hash(json([page?.digest,page?.rules,page?.rows]))&&page?.approval===approved?.digest&&page?.schema===1&&page.group===id&&page.owner===cfg?.owner&&page.membership===membership(roster,id)&&documents.every(d=>d.version)&&
+    const unavailable={id,name:definitions[id].name,role,documents,version:null,pendingRefresh:true}
+    let source
+    try{source=sourceState(ctx,id,cfg?.owner)}catch{
+      return {...unavailable,issue:'外置原件、版本或维护依据待核，暂停共享'}
+    }
+    if(!source&&page?.external)return {...unavailable,issue:'外置来源缺失，保留旧索引但不再使用'}
+    const approved=!source&&id==='development'&&page&&roster.formal?.leads.has(cfg?.owner)?approvedExamples(ctx,cfg.owner,page.rules):null;
+    const current=currentVisibility(page)&&page?.external===source?.digest&&page?.contentHash===hash(json([page?.digest,page?.rules,page?.rows]))&&page?.approval===approved?.digest&&page?.schema===1&&page.group===id&&page.owner===cfg?.owner&&page.membership===membership(roster,id)&&documents.every(d=>d.version)&&
       page.reviews===reviewTag(ctx)&&Object.entries(page.proof).every(([rel,v])=>v&&v===versionOf(ctx,rel));
-    const group={id,name:definitions[id].name,role,documents,version:current?page.digest:null,pendingRefresh:!current};
+    const projection=source?projectSource(source,role,withLessons):null
+    const group={id,name:definitions[id].name,role,documents,version:source?source.digest:current?page.digest:null,
+      pendingRefresh:!current&&!source,...projection}
+    if(source?.disabled)return {...group,disabled:true}
     if(!current)return group;
     let formal
     try{formal=effective(ctx,page)}catch{
-      return {...group,version:null,pendingRefresh:true,issue:'逐项确认依据待核，暂停共享'}
+      return {...unavailable,issue:'逐项确认依据待核，暂停共享'}
     }
-    group.rules=[...new Set([...page.rules,...formal.map(x=>x.text)])]
-    if(formal.length)group.confirmed=formal.map(({version,text,scope})=>({version,text,scope,authorizesAction:false}));
+    group.rules=projection?[...projection.rules,...formal.map(x=>x.text)]:[...new Set([...page.rules,...formal.map(x=>x.text)])]
+    if(formal.length)group.confirmed=formal.map(({version,text,scope})=>({version,...(!source?{text}:{}),scope,authorizesAction:false}));
     if(withLessons){
-      group.experiences=page.rows.map(r=>({text:describeFact(r.fact),status:r.status,authorizesAction:false}));
+      group.experiences=(projection?.experiences||[]).concat((source?[]:page.rows).map(r=>({text:describeFact(r.fact),status:r.status,authorizesAction:false})));
       if(approved)group.experiences.push(...approved.entries);
       if(role==='owner'){
         const list=get(ctx,pathOf(id,'owner'),null);
@@ -190,6 +207,6 @@ export function ruleDecision(ctx,owner,id,event){
   const page=get(ctx,pathOf(id,'shared'),null)
   const g=readGroups(ctx,grouped(owner,roster),true).find(g=>g.id===id)
   if(g?.issue&&event?.decision!=='revoke')fail(g.issue)
-  return {page,valid:!!g&&!g.pendingRefresh&&g.version===page?.digest}
+  return {page,valid:!!g&&!g.pendingRefresh&&!g.disabled&&g.version===(page?.external??page?.digest)}
  },event)
 }

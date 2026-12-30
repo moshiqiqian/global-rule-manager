@@ -5,7 +5,7 @@ import path from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {fixture} from '../support/fixture.mjs'
 import {hash} from '../../scripts/engine/core.mjs'
-import {manage,tasks} from '../../scripts/automation/tasks.mjs'
+import {manage,tasks,audit} from '../../scripts/automation/tasks.mjs'
 import {probe} from '../../scripts/catalog/catalog.mjs'
 import {scan} from '../../scripts/scan-conflicts.mjs'
 import {resolve} from '../../scripts/resolve-rules.mjs'
@@ -25,7 +25,9 @@ function sample(t){
  const original='| '+name+' | 每天 21:00 | 手工 21:00 |\n历史'
  fs.writeFileSync(main,original)
  const both=()=>[main,alias].map(p=>fs.readFileSync(p,'utf8'))
- const read=()=>[{name,id:'daily',time:'22:00',state:'Ready',expected:'21:00',issues:both()[0].includes('每天 22:00')?[]:['计划需核对']}]
+ const cwd=path.join(desk,'工作积累/工作记录自动更新')
+ const read=()=>audit([{taskPath:'\\',managed:false,endpoint:'windows',name,time:'22:00',state:'Ready',exe:process.execPath,cwd,
+  args:'"'+path.join(cwd,'run.mjs')+'" daily',daily:true,timezone:'Asia/Shanghai'}],fs.readFileSync(main,'utf8'),desk)
  const sync=()=>manage('daily','sync',true,read,()=>assert.fail('禁止业务执行'),desk)
  return {...f,sync,original,both}
 }

@@ -1,3 +1,4 @@
+import {historicalKeys} from './instance-history.mjs'
 import {retiredSessions} from './session-identity.mjs'
 import path from 'node:path';
 import fs from 'node:fs';
@@ -107,6 +108,8 @@ function legacyRows(ctx){
  // 尚未建立综合管理的单主管启动入口只沿用宿主核实的首次建档，不生成双主管登记。
  if(leads.length===1&&pins.length===1&&pins[0].key===team.owner&&!get(ctx,'global/management.json',null))return null
  const dirs=formalWorkspaces(ctx,new Set(pins.map(p=>p.key)))
+ const historical=historicalKeys(ctx,pins,[],dirs)
+ for(let i=pins.length-1;i>=0;i--)if(historical.has(pins[i].key))pins.splice(i,1)
  const file=ctx.domainFile||path.join(process.env.APPDATA||'','orca/agent-session-domain.db')
  const db=new (createRequire(import.meta.url)('node:sqlite').DatabaseSync)(file,{readOnly:true,allowExtension:false,timeout:150})
  let records
@@ -189,6 +192,25 @@ function checkGenerations(previous,rows,off,retired){
      rows.some(x=>x.key===r.key))reject()
  }
 }
+// 当登记和表同时漏掉同一人时，以宿主完整根实例与原生主线程交集报警，不能自行补授权。
+function checkHostCoverage(ctx,rows,expected,retired){
+ const roots=new Map(rows.filter(r=>projects.includes(r.project)).map(r=>[r.workspace,r]))
+ if(!roots.size||ctx.self===false&&!ctx.domainFile)return
+ const file=ctx.domainFile||path.join(process.env.APPDATA||'','orca/agent-session-domain.db')
+ const db=new (createRequire(import.meta.url)('node:sqlite').DatabaseSync)(file,{readOnly:true,allowExtension:false,timeout:150})
+ try{
+  const deleted=new Set(db.prepare("SELECT value FROM agent_session_store_meta WHERE key LIKE 'chat.deleted:%' AND json_valid(value)").all().flatMap(x=>JSON.parse(x.value).sessionIds||[]))
+  const records=db.prepare("SELECT session_id id,json_extract(record_json,'$.location.workspaceId') workspace,json_extract(record_json,'$.providerHandleChain[#-1].handle.threadId') thread,json_extract(record_json,'$.conversationName') name FROM agent_session_records WHERE json_extract(record_json,'$.provider')='codex'").all()
+   .filter(x=>roots.has(x.workspace)&&x.thread&&!deleted.has(x.id)&&x.name&&!/历史|已解散|子代理/.test(x.name))
+  const keys=records.map(x=>idFor('codex\0'+x.thread))
+  const native=formalWorkspaces(ctx,new Set(keys))
+  for(const [i,x] of records.entries()){
+   const key=keys[i],r=roots.get(x.workspace)
+   if(native.get(key)!==r.path||retired.get(key)?.platform==='codex')continue
+   if(!expected.has(key))expected.set(key,{key,project:r.project})
+  }
+ }finally{db.close()}
+}
 function crossCheck(ctx,rows){
  const previous=get(ctx,witness,null)
  const data=get(ctx,table,null)
@@ -206,11 +228,14 @@ function crossCheck(ctx,rows){
  }
  if(previous&&(previous.schema!==1||!Array.isArray(previous.members)))throw Error('上次核验记录异常，保留原索引')
  for(const p of [...(previous?.members||[]),...(previous?.stopped||[])])expected.set(p.key,p)
+ if(data)checkHostCoverage(ctx,rows,expected,retired)
+ const candidates=[...expected.values()].filter(p=>!p.id&&!rows.some(r=>r.key===p.key)&&!retired.has(p.key))
+ const historical=historicalKeys(ctx,candidates,data?.rows||rows)
  const missing=[],confirmed=[]
  const off=data?.rows.filter(r=>r.active===false||r.retired===true)||[]
  checkGenerations(previous,rows,off,retired)
  for(const p of expected.values()){
-  if(retired.get(p.key)?.platform==='codex')continue
+  if(retired.get(p.key)?.platform==='codex'&&!retired.get(p.key)?.pending)continue
   const row=one(rows.filter(r=>r.key===p.key&&r.project===p.project))
   if(row&&(!p.id||p.id===row.id&&p.workspace===row.workspace&&p.managerKey===row.managerKey))continue
   const stopped=one(off.filter(r=>r.key===p.key&&r.project===p.project))
@@ -221,6 +246,7 @@ function crossCheck(ctx,rows){
      rows.some(m=>m.key===p.managerKey&&m.id===evidence.actor&&m.workspace===stopped.managerWorkspace)&&
      evidence.scope===JSON.stringify([stopped.generation,stopped.managerId,stopped.managerKey,stopped.managerWorkspace,stopped.projectId,stopped.workspace,stopped.id,stopped.key,stopped.name,stopped.pair])&&
      locations(ctx,[stopped]).has(stopped)){confirmed.push(p);continue}
+  if(!p.id&&historical.has(p.key))continue
   missing.push(p.project+' '+p.key)
  }
  if(missing.length)throw Error('开发质检名册缩减或身份变化，保留原索引 '+missing.join('、'))
@@ -256,9 +282,21 @@ export function protectDevelopment(ctx){
  for(const project of projects)if(!one(rows.filter(r=>r.project==='综合'&&r.name===project)))throw Error('主管缺失或重复，保留原索引')
  return {schema:1,fromTable:!!get(ctx,table,null),stopped,members:rows.map(({project,key,id,workspace,managerKey,generation})=>({project,key,id,workspace,managerKey,generation}))}
 }
+export function withWitnessWriter(ctx,fn){
+ // 首次创建尚无文件可持有只读句柄，与派单事务双向互斥。
+ const lock=target(ctx,table+'.witness.lock')
+ fs.mkdirSync(path.dirname(lock),{recursive:true})
+ fs.writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600})
+ try{
+  if(fs.existsSync(target(ctx,table+'.lock'))||fs.existsSync(target(ctx,table+'.pending')))throw Error('派单事务待恢复')
+  return fn()
+ }finally{fs.unlinkSync(lock)}
+}
 export function recordDevelopment(ctx,previous){
  if(!previous)return
- const next=protectDevelopment(ctx)
- if(JSON.stringify(previous)!==JSON.stringify(next))throw Error('刷新期间名册变化')
- set(ctx,witness,next)
+ withWitnessWriter(ctx,()=>{
+  const next=protectDevelopment(ctx)
+  if(JSON.stringify(previous)!==JSON.stringify(next))throw Error('刷新期间名册变化')
+  set(ctx,witness,next)
+ })
 }

@@ -1,6 +1,7 @@
 import {evidence} from './period-proof.mjs'
 import {readReport} from './experience-summary.mjs'
 // 本地晨报证据。只读约定的数据文件，不加载被检查项目的代码，不输出业务正文。
+import {centerOf} from '../engine/roots.mjs'
 import {workspaceHome} from '../engine/layout.mjs'
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,6 +122,14 @@ function memory(get,date,at,experience){
   const incomplete=['completed','skipped'].includes(event?.outcome)&&(!general.complete||event.domains?.quote&&!quote.complete)
   return {at:local(event?.finishedAt),outcome:incomplete?'retry':pick(event?.outcome,['completed','retry','skipped']),
     general,quote,registered:count(event?.registered),
+    night:Object.fromEntries(['general','quote'].map(k=>{
+      const row=event?.night?.[k]
+      return [k,row?.cycle===date&&!row.unavailable&&
+        (row.proofPolicy===6||row.closed===0&&row.waiting===0)&&
+        ['pending','closed','requested','waiting','failures'].every(name=>Number.isSafeInteger(row[name])&&row[name]>=0)&&
+        row.pending>=row.requested+row.waiting?{
+        pending:count(row.pending),closed:count(row.closed),requested:count(row.requested),waiting:count(row.waiting),failures:count(row.failures)}:null]
+    })),
     failures:Array.isArray(alerts?.failures)?alerts.failures.length:null,open:count(alerts?.open),
     conflicts:current?count(Number(report.match(/含 (\d+) 组明确矛盾/)?.[1])):null,
     changedReviews:count(alerts?.delta?.rules),important:count(alerts?.important),
@@ -131,17 +140,27 @@ function memory(get,date,at,experience){
     weekly:monday&&get('reports/每周凝练/'+monday+'.md')?monday:null};
 }
 
+import {configured as taskLayout} from '../engine/roots.mjs'
+import {taskReport,windows} from '../automation/bundle.mjs'
+function taskReview(root,query){
+ if(!root&&!query)return undefined
+ try{
+  const {list,issues,t01,source}=taskReport(root||path.join(workspaceHome(os.homedir()),'工作积累/工作记录自动更新'),query?windows():null,{},!root)
+  return {issues,t01,source,list:list.map(({id,endpoint,origin,target,originReceipt,status,issues})=>({id,endpoint,origin,target,originReceipt,status,issues}))}
+ }catch{return {issues:['T01 或任务资料无法核实，保留原件待核'],t01:null,list:[]}}
+}
 export function collect(date,{home=os.homedir(),load=read}={}){
   if(!valid(date))throw Error('invalid-date');
   const day=shift(date,-1);
   // 迁移仅移动程序与记忆。原业务文档及 AppData 回执仍由原任务原位写入。
   const runtime=workspaceHome(home),documents=path.join(home,'Desktop');
   const doc=f=>load(path.join(documents,f));
-  const localState=f=>load(path.join(home,'AppData/Local/WorkRecords',f));
-  const center=path.join(runtime,'注意事项/全局规则管理')
+  const root=taskLayout(home)?.tasks
+  const localState=f=>load(path.join(root?path.join(root,'state'):path.join(home,'AppData/Local/WorkRecords'),f));
+  const center=centerOf(home,runtime)
   const now=Date.now(),at=beijing(now).startsWith(date)?now:Date.parse(date+'T08:30:00+08:00')
   const experience=readReport(center,at)
-  return {date,day,experience,...work(localState,doc,day,date),memory:memory(f=>load(path.join(runtime,'注意事项/全局规则管理',f)),date,at,experience),
+  return {date,day,experience,taskReview:taskReview(root,home===os.homedir()),...work(localState,doc,day,date),memory:memory(f=>load(path.join(center,f)),date,at,experience),
     note:'北京时间。null 表示无可靠证据或不适用。业绩按确认日，成交率按询价日。仅查本地回执与文档日期标记，另核正文、排班、系统任务、正式记忆及远端发布。'};
 }
 if(process.argv[1]&&fs.existsSync(process.argv[1])&&fs.realpathSync.native(process.argv[1])===fs.realpathSync.native(fileURLToPath(import.meta.url))){

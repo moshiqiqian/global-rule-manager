@@ -20,7 +20,13 @@ export function requiredSchedule(id,center){
  const matches=JSON.parse(fs.readFileSync(file)).filter(r=>r.id===id)
  check(matches.length===1,'缺少唯一迁移计划')
  const r=matches[0]
- check(r.time&&r.time.split(',').every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t))&&
+ check(!Object.hasOwn(r,'revoked')||r.revoked===false,'计划已撤销或待核')
+ check(!Object.hasOwn(r,'enabled')||r.enabled===true,'停用或未确认计划不可启用')
+ check((r.issues===undefined||Array.isArray(r.issues))&&(r.exceptions===undefined||Array.isArray(r.exceptions))&&
+  typeof r.time==='string'&&Object.keys(r).every(k=>['id','time','timezone','endpoint','host','period','daily','issues','exceptions','enabled','revoked'].includes(k)),'计划字段待核')
+ check((!Object.hasOwn(r,'endpoint')||r.endpoint==='windows')&&(!Object.hasOwn(r,'host')||r.host==='Windows')&&
+  (!Object.hasOwn(r,'period')||['daily','每天','每天 '+r.time.replaceAll(',','、'),'Windows 每天 '+r.time.replaceAll(',','、'),...(id==='weekly'?['Windows 每天 '+r.time+' 检查大小周最后工作日']:[])].includes(r.period))&&
+  (!Object.hasOwn(r,'daily')||r.daily===true)&&!r.exceptions?.length&&r.time&&r.time.split(',').every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t))&&
   ['Asia/Shanghai','China Standard Time','UTC+08:00'].includes(r.timezone)&&!r.issues?.length,'迁移计划待核')
  return r.time
 }

@@ -179,7 +179,7 @@ export function formalWorkspaces(ctx,keys){
   const found=new Map(),seen=new Set();
   for(const row of indexedRows(ctx)){
     const key=idFor('codex\0'+row.id);
-    if(!keys.has(key))continue;
+    if(keys!==null&&!keys.has(key))continue;
     if(seen.has(key)){found.delete(key);continue;}
     seen.add(key);
     if(!uuid.test(row.id)||!primary.has(row.source)||child(row)||temporary(row)||row.archived!==0||row.memory_mode!=='enabled')continue;

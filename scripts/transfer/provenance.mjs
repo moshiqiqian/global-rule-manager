@@ -5,10 +5,6 @@ import {hash,idFor} from '../engine/core.mjs'
 import {archiveOf} from './bootstrap.mjs'
 import {check} from './snapshot.mjs'
 
-export function origin(s,r){
- return hash(JSON.stringify([s.body.blank===true,s.body.source,r.platform||'codex',r.side||'desktop',
-  r.project,r.projectId,r.workspace,r.path,r.name,r.id,r.key,r.generation,r.group,r.manager]))
-}
 export const targetStamp=a=>hash(JSON.stringify([a.project,a.name,a.workspaceId,a.id,a.key,a.origin,a.group,a.manager]))
 export function boundFiles(center,a){
  check(a?.ready&&desktopCodex(a)&&a.key&&a.origin&&a.target===targetStamp(a),'缺少可核验来源或身份已变化')

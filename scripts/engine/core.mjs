@@ -1,4 +1,6 @@
+import './entry-scope.mjs'
 import {defaultRoot} from '../sessions/development.mjs'
+import {configured} from './roots.mjs'
 import {workspaceHome} from './layout.mjs'
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,18 +16,28 @@ export const safeID=value=>typeof value==='string' && /^[a-zA-Z0-9][a-zA-Z0-9._-
 export const sortID=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0;
 export const day=(offset=0,now=Date.now())=>new Date(now+8*3600_000+offset*86400_000).toISOString().slice(0,10);
 export function fail(message){throw new Error(message);}
-export function paths(override={}){
+// 初始路径只用于需要先验证主管、再载入独立实例依据的入口。
+export function initialPaths(override={}){
   const home=os.homedir();
   // 从桌面唯一源定位数据，同一份 Skill 通过用户入口和项目启动链接调用时也使用同一目录。
   const parent=path.dirname(skill);
   const active=workspaceHome(home)
   const desktop=override.desktop||(active!==path.join(home,'Desktop')?active:path.basename(parent)==='skill'&&path.basename(path.dirname(parent))==='工作积累'
     ?path.resolve(parent,'../..'):path.join(home,'Desktop'));
-  const center=override.center||noLinks(path.join(desktop,'注意事项','全局规则管理'),desktop);
+  const local=configured(home)
+  const center=override.center||local?.center||noLinks(path.join(desktop,'注意事项','全局规则管理'),desktop);
   const ctx={center, codex:process.env.CODEX_HOME||path.join(home,'.codex'),
     desktop,native:path.join(home,'Applications','Orca','resources','native-chat-visuals','skills'),
-    project:path.join(home,'Projects','codex'),server:null, ...override};
-  if(!Object.hasOwn(override,'project')&&ctx.self!==false)ctx.project=defaultRoot(ctx)
+    project:local?.workspace||path.join(home,'Projects','codex'),server:null, ...override};
+  return ctx
+}
+export function paths(override={}){
+  const ctx=initialPaths(override)
+  if(!Object.hasOwn(override,'project')&&ctx.self!==false){
+    const root=defaultRoot(ctx),local=configured(os.homedir())
+    if(local&&path.relative(root,local.workspace))throw Error('工作区正本冲突，保留两处待核')
+    ctx.project=root
+  }
   return ctx
 }
 export const inside=(base,entry)=>{

@@ -32,6 +32,7 @@ def main():
     a.add_argument('--platform',choices=['Codex','ClaudeCode'],default='Codex')
     a.add_argument('--choice')
     a.add_argument('--archive-root',type=Path)
+    a.add_argument('--managed', action='store_true')
     args=a.parse_args()
     home=Path.home()
     sid,source=current(home,args.platform)
@@ -40,6 +41,23 @@ def main():
     link=root/'身份'/args.platform/(hashlib.sha256(sid.encode()).hexdigest()+'.json')
     def unavailable(reason):
         print(json.dumps(dict(continuation=None,mode='unavailable',nativeChanged=False,reason=reason)))
+    if args.managed:
+        import sys
+        require(side=='desktop' and args.platform=='Codex' and not args.archive_root,'wrong endpoint')
+        folder=Path(json.load(sys.stdin)['folder'])
+        meta=json.loads((folder/'来源.json').read_bytes())
+        key=hashlib.sha256(('codex\0'+sid).encode()).hexdigest()[:20]
+        require(meta['key']==key and meta['side']==side and meta['platform']==args.platform and
+                folder.name==meta['name']+'-'+key and folder.parent.name==meta['workspace']==Path.cwd().name and
+                folder.resolve()==folder and not (folder/'接续').is_symlink(),'binding mismatch')
+        archives=folder/'截断备份'/side
+        require(archives.resolve()==archives and (folder/'接续').resolve()==folder/'接续','linked path')
+        try:
+            result=recover(source,archives,folder/'接续',args.platform,sid,side,args.choice,managed=True)
+        except ValueError as exc:
+            return unavailable(str(exc))
+        print(json.dumps(dict(continuation=str(result),mode='independent',nativeChanged=False)))
+        return
     if not link.is_file():
         return unavailable('no verified archive mapping; memory is not a conversation')
     mapping=json.loads(link.read_bytes())

@@ -89,6 +89,8 @@ export function refreshManaged(ctx,permit){
     const view=readRoster(ctx,[...inputs.values()],prior);
     const activeIds=new Set([...view.current].map(key=>view.identities.get(key)||prior.get(key)).filter(Boolean));
     const deleted=b=>{
+      // 拆分历史的删除标记只证明其不在用，不能由自动发现触发清档。
+      if(b.platform==='codex'&&ctx.inactiveHistory?.has(b.key))return false;
       if(b.platform==='feishu'||!view.verified.has(b.platform)||view.current.has(b.key)||view.past.has(b.key))return false;
       const id=prior.get(b.key);
       if(id&&activeIds.has(id))return false;

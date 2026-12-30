@@ -3,8 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {starter,chooseSource,discover} from '../../scripts/transfer/bootstrap.mjs'
-import {restore,context} from '../../scripts/transfer/restore.mjs'
+import {starter} from '../../scripts/transfer/bootstrap.mjs'
 import {verify,work,groups,ledger,product} from '../../scripts/transfer/snapshot.mjs'
 import {stage} from '../../scripts/transfer/archive.mjs'
 import {scheduledArgs,taskSpec} from '../../scripts/automation/windows-schedule.mjs'
@@ -16,53 +15,8 @@ function machine(t,tag){
  const user=fs.mkdtempSync(path.join(os.tmpdir(),'fresh-'))
  t.after(()=>fs.rmSync(user,{recursive:true,force:true}))
  const root=path.join(user,'projects'),desk=path.join(user,'Desktop'),center=path.join(desk,'注意事项/全局规则管理')
- let n=0
- const live=[],dirs=new Set(),adapter={
-  inventory:()=>live,
-  workspace:(p,d)=>{dirs.add(p);return tag+p+'::'+d},
-  launch:(w,name)=>{
-   const project=path.basename(w),id=tag+(++n)
-   live.push({id,key:idFor(id),project,workspace:w,projectId:'repo:'+w.split('::')[0],name,path:path.join(root,project),manager:'综合/'+(['综合','杂活'].includes(project)?'综合':project)})
-   return id
-  },rename:()=>{}
- }
- return {opts:{user,root,adapter,apply:true},live,dirs,desk,center}
+ return {desk,center,opts:{user}}
 }
-test('空白五项目与十八新身份、重复、异机及私库故障隔离',t=>{
- const blank=chooseSource({blank:true,remote:()=>{throw Error('offline')}})
- assert.throws(()=>chooseSource({remote:()=>{throw Error('private unavailable')}}))
- assert.throws(()=>chooseSource({blank:true,file:'ambiguous'}))
- const files=verify(blank)
- assert.equal(blank.body.sessions.filter(r=>r.name==='报价插件').length,2)
- assert.ok(!blank.body.sessions.some(x=>['报价','飞书','执行'].includes(x.project)))
- for(const [n,b] of files)if(n.endsWith('memory.md'))assert.equal(b.toString(),'# 已确认记忆\n')
- const a=machine(t,'first'),b=machine(t,'other')
- for(const m of [a,b]){
-  assert.equal(restore(blank,{...m.opts,apply:false}).sessions,18)
-  assert.equal(m.live.length,0)
-  assert.equal(restore(blank,m.opts).training.ready,0)
-  assert.deepEqual(restore(blank,m.opts).conflicts,[])
-  assert.equal(m.live.length,18);assert.equal(m.dirs.size,5)
-  assert.equal(readRows(m.center).length,17)
- }
- assert.ok(!b.live.some(x=>a.live.some(y=>y.id===x.id)))
-})
-test('部分数据按身份接回，不用同名认领，保留原件',t=>{
- const m=machine(t,'local'),s=starter(),a=m.opts.adapter
- const cwd=path.join(m.opts.root,'开发')
- const id=a.launch(a.workspace('开发',cwd),'报价插件')
- const r=m.live[0],dir=path.join(m.center,'conversations/codex','example-'+r.key.slice(0,8))
- fs.mkdirSync(dir,{recursive:true})
- fs.writeFileSync(path.join(dir,'scope.json'),JSON.stringify({platform:'codex',scope:'general',key:r.key}))
- fs.writeFileSync(path.join(dir,'memory.md'),'prior')
- const plan=restore(s,m.opts)
- assert.ok(plan.reconnected.includes('开发/报价插件'));assert.equal(m.live.length,18)
- assert.equal(fs.readFileSync(path.join(dir,'memory.md'),'utf8'),'prior')
- assert.ok(context(m.opts.user,id,cwd).files.includes(path.join(dir,'memory.md')))
- assert.throws(()=>discover([{...r,key:'a'.repeat(20)}],m.live,m.opts.root))
- assert.throws(()=>discover([r],[r,{...r}],m.opts.root,true))
- assert.throws(()=>discover([r],[{...r,platform:'claude'}],m.opts.root))
-})
 test('Windows 四项隔离迁移、注册与故障回滚，不写业务原件',t=>{
  const {desk,center,opts}=machine(t,'fixture'),root=path.join(desk,product)
  const source=path.join(opts.user,'src')

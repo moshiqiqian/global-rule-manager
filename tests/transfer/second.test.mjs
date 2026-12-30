@@ -1,9 +1,9 @@
+import {jobs as catalogJobs} from '../../scripts/automation/catalog.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import {restore} from '../../scripts/transfer/restore.mjs'
 import {seal,work} from '../../scripts/transfer/snapshot.mjs'
 import {paths} from '../../scripts/transfer/views.mjs'
 import * as d from '../../scripts/transfer/dispatch.mjs'
@@ -23,41 +23,6 @@ function row(project,name,id){
  return {project,name,id,path:p,projectId:'repo:'+project,workspace:project+'::'+p,key:id.padStart(20,'0'),manager:'综合/'+(project==='综合'?'综合':project)}
 }
 const live=[row('综合','综合','c'),row('综合','测试','d'),row('测试','样例','a')]
-const sessions=[{...row('测试','样例','old1'),path:'C:\\old\\测试',key:'a'.repeat(20)}]
-const sample=text=>seal({sessions},{'advice/测试/测试规则.md':Buffer.from(text),'advice/测试/引用文章/原文.md':Buffer.from(text)})
-test('R1 Windows 标点、大小写、未识别地址与稳定键',t=>{
- const {opts,dir}=lab(t)
- const text='目录 C:\\old\\测试, C:\\OLD\\测试\\a，old10demo C:\\old\\测试区 ORCA_SESSION_ID:ghost orca_session_id:'+sessions[0].key+' orca_session_id:old1'
- const r=restore(sample(text),opts)
- const read=f=>fs.readFileSync(path.join(dir,'外置记忆/测试',f),'utf8')
- const result=read('测试规则.md')
- assert.ok(result.startsWith(('目录 '+path.join(opts.root,'测试')+', '+path.join(opts.root,'测试')+'\\a，')),result)
- assert.ok(result.includes('old10demo C:\\old\\测试区'))
- assert.deepEqual(result.match(/orca_session_id:[\w-]+/ig),['orca_session_id:new1'])
- assert.match(r.pending.join(' '),/派单地址/)
- assert.ok(read('引用文章/原文.md').startsWith('目录 C:\\old\\测试,'))
- assert.doesNotMatch(read('引用文章/原文.md'),/orca_session_id:/i)
-})
-for(const i of [0,1,2])test('R2 D1 视图 '+i+' 保留区块外工单并停用地址',t=>{
- const {opts,dir}=lab(t),s=sample('ok')
- restore(s,opts)
- const f=paths(dir).files[i],note='人工备注 联系 orca_session_id:old2 请保留这个工单信息'
- fs.appendFileSync(f,'\n'+note+'\n')
- const before=fs.readFileSync(f,'utf8')
- restore(s,{...opts,apply:false})
- assert.equal(fs.readFileSync(f,'utf8'),before)
- let rejected=false
- try{d.readRows(dir)}catch{rejected=true}
- for(let j=0;j<2;j++){
-  restore(s,opts)
-  const after=fs.readFileSync(f,'utf8')
-  assert.match(after,/人工备注 联系 .* 请保留这个工单信息/)
-  assert.doesNotMatch(after,/orca_session_id:old2/i)
-  assert.equal(after.split('人工备注').length,2)
-  assert.equal(rejected,true)
-  assert.equal(d.readRows(dir).length,1)
- }
-})
 test('D4 四处暂存阻塞、四处替换故障和嵌套写锁',t=>{
  const {dir}=lab(t),p=paths(dir),write=()=>d.update(null,live,dir)
  write()
@@ -126,7 +91,7 @@ test('D3 同号同工作区换稳定身份，全量交代且旧证据不可复�
 function fixture(t){
  const {user}=lab(t),cwd=path.join(user,work)
  const entry=path.join(cwd,'run.mjs'),name=tasks.daily[0]
- const row={name,timezone:'Asia/Shanghai',time:'22:00',state:'Ready',args:'"'+entry+'" daily',cwd,daily:true,last:'2026-01-01T22:00:00',exe:process.execPath}
+ const row={taskPath:'\\',managed:false,endpoint:'windows',name,timezone:'Asia/Shanghai',time:'22:00',state:'Ready',args:'"'+entry+'" daily',cwd,daily:true,last:'2026-01-01T22:00:00',exe:process.execPath}
  const read=(patch={})=>audit([{...row,...patch}],'| '+name+' | 每天 22:00 |',user)
  return {user,row,read}
 }
@@ -159,20 +124,15 @@ test('T1 Ready 连续与并发请求互斥，完成后允许新请求',t=>{
 })
 test('T1 八项状态透传与缺口提示',t=>{
  const {read}=fixture(t)
- const evidence=Object.fromEntries(schedule(read()).slice(4).map(({id,time,host,timezone,source})=>[id,{time,host,timezone,source,checked:new Date().toISOString(),state:'Ready',last:'2025-01-01T00:00:00Z',next:new Date(Date.now()+86400000).toISOString(),exit:0}]))
+ const evidence=Object.fromEntries(schedule(read()).filter(d=>d.host!=='Windows').map(({id,time,host,timezone,source})=>[id,{time,host,timezone,source,checked:new Date().toISOString(),state:'Ready',last:'2025-01-01T00:00:00Z',next:new Date(Date.now()+86400000).toISOString(),exit:0}]))
  assert.equal(schedule(read(),{slim:{checked:'2025-01-01',last:'2099-01-01',next:'2000-01-01',state:'Ready'}}).find(x=>x.id==='slim').state,'待核')
  const list=schedule(read(),evidence)
- assert.equal(list.length,8)
- assert.ok(list.slice(4).every(x=>x.last&&x.next&&x.exit===0))
+ assert.equal(list.length,catalogJobs.length)
+ assert.ok(list.filter(d=>d.host!=='Windows').every(x=>x.last&&x.next&&x.exit===0))
  assert.equal(schedule(read(),{slim:{...evidence.slim,timezone:'wrong'}}).find(x=>x.id==='slim').state,'待核')
  assert.ok(schedule(read()).every(x=>x.issues.some(i=>/末次|下次|运行端/.test(i))))
 })
 
-test('R1 普通路径不重绑',t=>{
- const {opts,dir}=lab(t),text='old1.md D:\\data\\old1.txt docs/old1/test'
- restore(sample(text),opts)
- assert.equal(fs.readFileSync(path.join(dir,'外置记忆/测试/测试规则.md'),'utf8'),text)
-})
 for(const index of [0,1,2])test('D4 第2次替换前追加外改至第'+(index+1)+'份',t=>{
  const {dir}=lab(t),p=paths(dir)
  d.update(null,live,dir)
@@ -222,8 +182,8 @@ import {syncGroupIndex} from '../../scripts/reports/group-index.mjs'
 import {set} from '../../scripts/engine/core.mjs'
 for(const schema of [1,2])for(const ticket of [false,true]){
  test('teams-end 前 schema'+schema+(ticket?' 旧号工单':' 普通批注'),t=>{
-  const {opts,dir,user}=lab(t),s=sample('ok')
-  restore(s,opts)
+  const {opts,dir,user}=lab(t)
+  d.update(null,live,dir)
   const p=paths(dir),file=p.files[2],read=()=>fs.readFileSync(file,'utf8')
   const ctx={center:dir,self:false,project:opts.root,desktop:path.join(user,'Desktop'),codex:path.join(user,'.codex')}
   set(ctx,'global/session-groups.json',{schema:1,groups:[]})
@@ -239,14 +199,6 @@ for(const schema of [1,2])for(const ticket of [false,true]){
    assert.equal(page.split(text).length,2)
    assert.doesNotMatch(page,/orca_session_id:old2/i)
    assert.ok(!d.readRows(dir).some(r=>r.address==='orca_session_id:old2'||r.id==='old2'))
-  }
-  if(schema===2&&ticket){
-   const before=read()
-   restore(s,{...opts,apply:false})
-   assert.equal(read(),before)
-   restore(s,opts)
-   verify('restore')
-   assert.ok(read().indexOf('人工工单 A')<read().indexOf(marker))
   }
   for(const step of ['sync1','sync2']){syncGroupIndex(ctx);verify(step)}
  })

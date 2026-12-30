@@ -17,7 +17,8 @@ export function python(program,args=[],data){
  return JSON.parse(execFileSync(py,['-B',path.join(skill,'scripts/archive',program),...args],{
   input:data?JSON.stringify(data):undefined,encoding:'utf8',windowsHide:true,env:{...process.env,PYTHONUTF8:'1'}}))
 }
-export function resume(choice){
+export function resume(choice,folder){
+ if(folder)return python('resume.py',['--managed',...(choice?['--choice',choice]:[])],{folder})
  const sid=process.env.CODEX_THREAD_ID,id=process.env.ORCA_AGENT_SESSION_ID?.replace(/^orca_session_id:/,'')
  const match=inventory().filter(x=>x.id===id&&x.key===idFor('codex\0'+sid)&&path.resolve(x.path)===process.cwd())
  check(sid&&match.length===1,'当前正式身份未核实，禁止读取其他档案')

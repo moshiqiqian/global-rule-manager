@@ -39,7 +39,7 @@ function fixture(t){
       const st=fs.statSync(path.join(center,rel),{bigint:true});
       proof[rel]=[st.mtimeNs,st.ctimeNs,st.size,st.ino].join('/');
     }
-    const page={digest:hash(json([id,owner])),schema:1,group:id,owner,proof,reviews:hash(json([])),membership:hash(json(['owner/'+owner])),
+    const page={visibility:'visible-lines-v1',digest:hash(json([id,owner])),schema:1,group:id,owner,proof,reviews:hash(json([])),membership:hash(json(['owner/'+owner])),
         rules:['不应披露的正文'],rows:[{fact,status:'verified',sources:['S1']},{fact:'不应披露的正文',status:'verified'}]};
     page.contentHash=hash(json([page.digest,page.rules,page.rows]))
     set(x,'state/group-memory/'+id+'-shared.json',page)
@@ -951,4 +951,206 @@ test('未批准与有效拒绝均不产生回执异常',t=>{
   assert.equal(result.counts.organized,0)
   assert.equal(result.counts.missing,0)
  }
+})
+
+test('夜间与晨报不沿用未核可见性的旧规则缓存，隐藏草稿不能替代有效条款',t=>{
+ const x=signed(t),cli=install(x),morning=now+30000000
+ const page=get(x,pageName),rel=groupDocs('coordination')[0].locator.slice(7)
+ const update=(text,visible=true)=>{
+  set(x,rel,text)
+  const st=fs.statSync(path.join(x.center,rel),{bigint:true})
+  const proof={...page.proof,[rel]:[st.mtimeNs,st.ctimeNs,st.size,st.ino].join('/')}
+  const next={...page,proof}
+  if(!visible)delete next.visibility
+  set(x,pageName,next)
+ }
+ const hidden='<!-- 草稿\n### 共享 rule hidden group\n- 要点：仅为隔离草稿\n-->'
+ update(hidden)
+ assert.equal(cli('--write').counts.organized,1)
+ fs.appendFileSync(x.file,'\n人工尾注')
+ const before=fs.readFileSync(x.file)
+ for(const [text,visible] of [[hidden,false],[hidden+'\n<!-- 未闭合',true],[hidden+'\n### 共享 rule new1 group\n- 要点：尚未确认',true]]){
+  update(text,visible)
+  const result=cli('--write',now+60000,1)
+  assert.ok(result.retry&&result.counts.missing>0)
+  assert.equal(result.counts.organized,0)
+  const read=cli('--read',morning)
+  assert.deepEqual(read,cli('collect',morning))
+  assert.equal(read.night,'未完整')
+  assert.doesNotMatch(JSON.stringify(read),/隔离草稿|尚未确认/)
+  assert.deepEqual(fs.readFileSync(x.file),before)
+ }
+ update(hidden)
+ assert.equal(cli('--write',now+120000).counts.organized,1)
+ assert.equal(cli('collect',morning).data.counts.organized,1)
+ assert.match(fs.readFileSync(x.file,'utf8'),/人工尾注/)
+})
+
+test('零点受管入口分域授权，重试仍查原操作。无身份、失联和单域失败保留另一域及总结',t=>{
+ const {ctx,b,cli}=dualRoot(t)
+ const calls=[],receipts=new Map(),cycles=[]
+ let bad=true,reply=false,denied=false
+ const adapter={exclusive(scope,fn){
+  const {domain,cycle}=scope
+  assert.equal(scope.manager,b.key);cycles.push(domain)
+  if(domain==='quote'&&bad)throw Error('restricted')
+  const actor=hash('managed')
+  const evidence=hash('original-'+domain)
+  const item={domain,cycle,platform:'codex',origin:hash('same'),owner:hash('manager'),subject:hash('subject'),
+   version:hash('input'),action:'defect',kind:'rule',evidence,
+   analysis:{schema:1,intent:'night',source:evidence,facts:['规则证据不同'],requirements:['核对例外'],
+    evidence:['核准本域变动'],inferences:[],conflicts:[],unknowns:[]}}
+  return fn({...scope,current:true,authenticated:!denied,actor,held:()=>true,
+   delta(d,c,pending){
+    assert.equal(d,domain);assert.equal(c,cycle)
+    const op=pending.find(x=>x.origin===item.origin)?.operation
+    if(op)assert.equal(receipts.get(op).domain,d)
+    return {domain,cycle,complete:true,items:op?[]:[item]}
+   },
+   authorize(x){return {...x,cycle,actor,grant:hash('scope-'+domain),current:true,originalOwner:x.owner}},
+   invokeOnce(x){
+    assert.equal(x.domain,domain);assert.equal(receipts.has(x.operation),false)
+    calls.push(domain)
+    receipts.set(x.operation,{...x,status:'recorded',cycle,receipt:hash('receipt'+domain),delivered:true})
+    if(domain==='general')throw Error('lost')
+   },
+   readBack(x){return reply?receipts.get(x.operation):null}
+  })
+ }}
+ const start=runDaily(ctx,(c,a)=>a.quote?{busy:true}:scan(c,a),adapter)
+ assert.equal(start.night.general.connection,'managed')
+ assert.equal(start.night.general.requested,1)
+ assert.equal(start.night.quote.unavailable,true)
+ assert.deepEqual(calls,['general'])
+ bad=false;reply=true
+ const after=runDaily(ctx,(c,a)=>a.quote?{busy:true}:scan(c,a),adapter)
+ assert.equal(after.domains.general.outcome,'skipped')
+ assert.equal(after.night.quote.requested,1)
+ assert.deepEqual(calls,['general','quote'])
+ const healed=runDaily(ctx,(c,a)=>{assert.ok(a.quote);return scan(c,a)},adapter)
+ assert.equal(healed.outcome,'completed')
+ assert.equal(healed.night.general.requested,1)
+ assert.equal(healed.night.quote.requested,1)
+ assert.equal(receipts.size,2)
+ const report=cli('full',now+30000000)
+ assert.equal(report.memory.night.general.requested,1)
+ assert.equal(report.memory.night.quote.requested,1)
+ assert.equal(report.memory.night.general.closed,0)
+ assert.equal(typeof report.experience.night,'string')
+ denied=true
+ const lost=runDaily(ctx,()=>assert.fail('重复巩固'),adapter)
+ assert.deepEqual(calls,['general','quote'])
+ assert.ok(lost.night.general.unavailable&&lost.night.quote.unavailable)
+ assert.equal(cycles.length,8)
+})
+
+for(const fault of ['self','accepted','returned','clash','half','item','reviewer','subject',
+ 'post-fail','post-mark','grant','copy-grant','handoff-close','handoff-next'])test('零点受管双域独验反例。同一安装程序先核原号，单侧假独验不污染另一侧 '+fault,async t=>{
+ const invalid=['returned','half','subject','post-mark','copy-grant','handoff-next'].includes(fault)?'quote':'general',valid=invalid==='general'?'quote':'general'
+ const flipped=['reviewer','subject'].includes(fault),post=fault.startsWith('post-')
+ const grant=fault.endsWith('grant')
+ const handoff=fault.startsWith('handoff-'),approved=[]
+ const refused=handoff||flipped||grant||['self','clash','half','item'].includes(fault)
+ const corrected=fault==='item'
+ const {ctx,b,cli,docs,originals}=dualRoot(t)
+ const installed=process.env.KEEPER_PACKAGE
+ const daily=installed?(await import(pathToFileURL(path.join(installed,'scripts/daily-memory.mjs')).href)).runDaily:runDaily
+ const calls=[],reads=[]
+ const code=(d,n)=>hash(d+' version '+n)
+ let dayIndex=0
+ const adapter={exclusive(scope,fn){
+  const {domain:d,cycle}=scope
+  assert.equal(scope.manager,b.key)
+  const actor=hash('domain manager '+d)
+  let lost=false
+  const changing=d===valid||fault==='copy-grant'||dayIndex>=2+Number(grant)&&fault!=='handoff-close'||!post&&!refused
+  const version=dayIndex>0&&changing?2:1
+  const evidence=code(d,'proof'+version)
+  const sample={domain:d,cycle,platform:'codex',origin:hash(d+' discrepancy'),owner:hash(d+' owner'),
+   subject:hash(d+' subject'),kind:'runtime',version:code(d,version),action:'defect',evidence,
+   ...version===2&&{resolves:code(d,'proof1')},
+   analysis:{schema:1,intent:'night',source:evidence,facts:['缺确认'],requirements:['独立复验'],inferences:[],
+    evidence:['本域脱敏回执'],unknowns:[],conflicts:[]}}
+  return fn({...scope,authenticated:true,current:true,actor,held:()=>true,
+   delta:()=>({domain:d,cycle,complete:true,items:[sample]}),
+   authorize:x=>({...x,cycle,actor,current:!lost,grant:hash('domain '+d),originalOwner:x.owner}),
+   invokeOnce:x=>{calls.push([dayIndex,d,x.attempt])},
+   readBack(x){
+    reads.push([dayIndex,d,x.attempt])
+    const make=k=>hash(x.operation+k),tree=(x.attempt===1?'a':'b').repeat(40)
+    const r={cycle,operation:x.operation,owner:x.owner,version:x.version,receipt:make('receipt'),status:'recorded',
+     repair:make('repair'),delivered:true,passed:true,paired:true,selftest:make('selftest'),independent:make('qa'),
+     reviewer:make('reviewer'),coverageComplete:true,tree}
+    r.review={id:x.id,tree,version:x.version,reviewer:r.reviewer,release:make('release'),
+     selftest:r.selftest,independent:r.independent,checks:[{id:make('assertion'),basis:'observed',tree,passed:true,
+      change:true,independent:true,evidence:d===invalid&&fault==='self'?r.selftest:make('detail')}]}
+    if(!dayIndex&&!refused&&!post)r[fault]=make('auxiliary')
+    if(d===invalid){
+     if(!dayIndex&&(grant||fault==='clash'))r.accepted=r.selftest
+     if(handoff){
+      const item=r.review.checks[0]
+      r.reviewer=r.review.reviewer=make(dayIndex?'reviewer':'first-issuer')
+      if(!dayIndex||fault==='handoff-next')item.reviewer=r.reviewer
+      item.receipt=make('item-receipt')
+      if(fault==='handoff-next'){
+       item.basis='carried';item.change=false;item.tree='d'.repeat(40)
+       item.prior={...item,subject:x.subject,version:x.version,receipt:make('previous')}
+      }
+      if(!dayIndex)delete item.passed
+     }
+     if(flipped){
+      const row={id:make('scope'),change:false,independent:true,passed:true,evidence:make('original'),
+       receipt:make('check-receipt'),tree:'d'.repeat(40)}
+      const prior={...row,reviewer:r.reviewer,subject:x.subject,version:x.version,receipt:make('prior')}
+      if(!dayIndex)prior[fault]=make('mismatch')
+      r.review.checks.push({...row,basis:'carried',prior})
+     }
+     if(post&&dayIndex===1){
+      if(fault==='post-mark')r.accepted=make('late')
+      r.review.checks.push({...r.review.checks[0],id:make('additional'),passed:false,
+       evidence:make('failed'),receipt:make('extra')})
+     }
+     if(!dayIndex&&fault==='half')r.helpers=[{returned:make('orphan')}]
+     if(corrected){
+      r.review.checks[0].evidence=make(dayIndex?'new':'former')
+      r.review.checks.push({...r.review.checks[0],id:make('later'),passed:dayIndex>0,
+       evidence:make(dayIndex?'confirmed':'rejected')})
+     }
+    }
+    const alias=grant?'approval':post?(fault==='post-mark'?'late':'failed'):corrected?'rejected':'auxiliary'
+    if(dayIndex>(d!==invalid?0:grant?2:corrected||post||flipped||handoff?1:0))Object.assign(r,{recurred:x.attempt===1&&(d!==invalid||fault!=='handoff-close'),
+     followup:make(d!==invalid?'check':alias)})
+    return r
+   },
+   confirmCorrection(x,c,replacement){
+    approved.push(dayIndex)
+    assert.ok((corrected||grant||handoff)&&d===invalid)
+    lost=grant&&dayIndex===1
+    return {id:x.id,owner:x.owner,operation:x.operation,receipt:x.receipt,domain:d,version:x.version,
+     current:true,approved:true,cycle:c,rejected:x.refusal.material,replacement,
+     reviewer:hash(x.operation+'reviewer'),approval:hash(x.operation+(grant&&!lost?'new approval':'approval'))}
+   }
+  })
+ }}
+ const history=[]
+ for(dayIndex=0;dayIndex<=2+Number(grant);dayIndex++){
+  if(dayIndex)t.mock.timers.tick(86400000)
+  const event=daily(ctx,undefined,adapter)
+  assert.equal(event.night.general.connection,'managed')
+  assert.equal(event.night.quote.connection,'managed')
+  assert.equal(event.night[invalid].closed,0)
+  const waiting=grant?dayIndex===2&&fault==='grant':corrected?dayIndex===1:!refused&&!dayIndex
+  assert.equal(event.night[invalid].waiting,Number(waiting))
+  if(!waiting&&!(grant&&dayIndex===2))assert.ok(event.night[invalid].failures)
+  assert.equal(event.night[valid].closed,dayIndex>=2?1:0)
+  const status=cli('full',now+86400000*dayIndex+30000000).memory.night
+  assert.equal(status[invalid].closed,0)
+  assert.equal(status[invalid].waiting,Number(waiting))
+  assert.equal(status[valid].closed,dayIndex>=2?1:0)
+  history.push([status[invalid].failures,status[invalid].closed,status[valid].closed])
+ }
+ if(handoff)assert.deepEqual(approved,[])
+ assert.deepEqual(calls,[[0,'general',1],[0,'quote',1],[1,valid,2]])
+ assert.deepEqual(docs(),originals)
+ t.diagnostic(JSON.stringify({invalid,valid,fault,calls,reads,history}))
 })

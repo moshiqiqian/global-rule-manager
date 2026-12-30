@@ -45,6 +45,16 @@ class Archive(unittest.TestCase):
     def run_restore(self,**opts):
         return recover(self.file,self.folder,self.out,'Codex',self.sid,'desktop',idle=0,**opts)
 
+    def test_managed_backup_only(self):
+        folder=self.root/'Codex'/'workspace'/'example'/'截断备份'/'desktop'
+        folder.mkdir(parents=True)
+        (folder/'test.zip').write_bytes(self.zip.read_bytes())
+        result=recover(self.file,folder,self.out,'Codex',self.sid,'desktop',idle=0,managed=True)
+        self.assertEqual((result/'history.jsonl').read_bytes(),self.original+self.added)
+        for side in ('server','unknown'):
+            with self.assertRaises(ValueError):
+                recover(self.file,folder,self.out,'Codex',self.sid,side,idle=0,managed=True)
+
     def test_roundtrip_new_old_idempotent(self):
         out=self.run_restore()
         self.assertEqual((out/'history.jsonl').read_bytes(),self.original+self.added)
