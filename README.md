@@ -4,7 +4,20 @@
 
 ## 快速上手
 
-在本机 Orca 的 Codex、Antigravity 或 OpenCode 原对话中，让助手“先核实当前工具与本人项目，只预演初始化”。把 `$skill` 设为已启用的 Skill 所在目录，运行 `node --no-warnings "$skill/scripts/keeper.mjs" platform status`。确认返回的工具、项目工作区和管家根符合预期，且 `identity=verified` 后，用同一路径运行 `platform init` 预演。独立副本需要明确同一环境的两根，见[本机平台隔离](references/本机平台隔离.md)。
+在本机 Orca 的 Codex、Antigravity 或 OpenCode 原对话中说“初始化”。智能体先核实工具、本人、主工作区和管家根，再列六岗补缺。把 `$skill` 设为已启用的 Skill 所在目录。独立副本需要明确同一环境的两根，见[本机平台隔离](references/本机平台隔离.md)。
+
+~~~powershell
+$k = Join-Path $skill 'scripts/keeper.mjs'
+node --no-warnings $k platform status
+# 确认 identity=verified 和两根相符后，先预演
+node --no-warnings $k platform init --roles
+# 仅按授权使用本次完整 token，随后复演
+node --no-warnings $k platform init --roles --apply --expect $token
+node --no-warnings $k platform init --roles
+node --no-warnings $k platform init --native
+~~~
+
+在原对话用 `init` 或 `init --blank` 也可补齐本工具下综合、开发、质检、测试、杂活、调度六个同级项目目录和约定。手改约定原样保留。核 `roles` 每项及 `filesComplete`，复演应无拟增。普通 `platform init` 保留单独绑定用法。原生项目与主聊按[逐岗接续](references/本机平台隔离.md#逐岗接续)另核，文件完成不表示授职或已启用。
 
 ### 旧版 Codex 离线文件准备
 
@@ -12,7 +25,7 @@
 
 **先看项目 → 工作区 → 对话。** 每个项目有一个默认工作区，还可以有多个其他工作区。每个工作区可有多个对话。项目和同名默认工作区可以共用一个物理目录。先核宿主归属，再看预演的目标目录、模板及 T01，不要在项目中再套同名项目。
 
-**先选场景。** 新建空白环境才用 `init --blank`。手头已有项目或资料时，请直接看[目录或资料包接续](#目录或资料包接续)，不必先导出、不必先初始化。升级程序请看[已有环境与升级](#已有环境与升级)。
+**旧 Codex 离线用法。** 无宿主时，新建空白环境才用 `init --blank --offline-codex --parent`。手头已有项目或资料时，请直接看[目录或资料包接续](#目录或资料包接续)，不必先导出、不必先初始化。升级程序请看[已有环境与升级](#已有环境与升级)。
 
 从仓库下载已核准版本的源码 ZIP，或使用同版本的程序包。核对提供方给出的版本及 SHA256，解压到独立目录。在**含有 SKILL.md 的目录**打开 PowerShell，确认 `node --version` 为 24.x，运行以下只读预演。首次从普通终端使用时须明确选根。命令中的 `$base` 是自选示例，请改成获准的本地绝对路径。在已绑定的对话中，先用不带选根参数的 `node --no-warnings scripts/keeper.mjs paths` 查所属环境。
 

@@ -4,10 +4,15 @@ import path from 'node:path'
 const [command,...args]=process.argv.slice(2)
 const main=process.argv[1]&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url)
 // Choose the native boundary before loading any module that resolves a saved layout.
-if(main&&command==='platform'){
+const hostedInit=command==='init'&&!args.includes('--offline-codex')&&
+ (args.includes('--roles')||args.includes('--native')||args.includes('--binding-only')||
+  args.includes('--manager')||args.includes('--workspace')||args.includes('--platform')||
+  !args.includes('--parent')&&!!(process.env.ORCA_AGENT_SESSION_ID||process.env.ANTIGRAVITY_CONVERSATION_ID||
+   process.env.ANTIGRAVITY_SESSION_ID||process.env.OPENCODE_SESSION_ID))
+if(main&&(command==='platform'||hostedInit)){
  try{
   const {platformCommand}=await import('./transfer/platform-command.mjs')
-  console.log(JSON.stringify(await platformCommand(args),null,2))
+  console.log(JSON.stringify(await platformCommand(hostedInit?['init','--hosted',...args]:args),null,2))
  }catch(e){console.error(e.message);process.exitCode=1}
 }else if(main){
 const {sourceOptions}=await import('./transfer/material-scope.mjs')

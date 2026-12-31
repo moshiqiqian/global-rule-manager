@@ -1,12 +1,13 @@
 import {parseArgs} from 'node:util'
-import {dirname} from 'node:path'
-import {ensure,sha} from '../engine/roots.mjs'
+import {dirname,isAbsolute,normalize} from 'node:path'
+import {ensure,sha,insideRoot} from '../engine/roots.mjs'
+import {load,decode} from '../engine/codex-local.mjs'
 import {catalogPlan,catalogState} from '../memory/platform-catalog.mjs'
 import {platforms,detect,platformAdapter,verifiedScope,anchor,describe,demand} from '../engine/platform-scope.mjs'
 import {publish} from './offline-io.mjs'
 
 const options={
- status:[],init:['apply','expect'],read:['item','expect','summary'],backup:['batch','apply','expect'],
+ status:[],init:['apply','expect','roles','blank','hosted','binding-only','native'],read:['item','expect','summary'],coordinate:['file'],backup:['batch','apply','expect'],
  verify:['archive'],restore:['archive','batch','apply','expect'],undo:['receipt','batch','archive','apply','expect'],tasks:[]
 }
 export function initialize(ctx,o){
@@ -30,14 +31,19 @@ export function initialize(ctx,o){
 }
 
 export async function platformCommand([action='status',...args]){
- ensure(Object.hasOwn(options,action),'请选择 platform status、init、read、tasks、backup、verify、restore 或 undo')
+ ensure(Object.hasOwn(options,action),'请选择 platform status、init、read、coordinate、tasks、backup、verify、restore 或 undo')
  const keys=['platform','manager','workspace','sandbox',...options[action]]
- const spec=Object.fromEntries(keys.map(k=>[k,{type:['apply','summary'].includes(k)?'boolean':'string'}]))
+ const spec=Object.fromEntries(keys.map(k=>[k,{type:['apply','summary','roles','blank','hosted','binding-only','native'].includes(k)?'boolean':'string'}]))
  const {values:o,tokens}=parseArgs({args,options:spec,strict:true,tokens:true})
  ensure(tokens.every(t=>t.kind==='option')&&tokens.length===Object.keys(o).length,'参数不完整或重复')
  ensure(Object.values(o).every(v=>v===true||typeof v==='string'&&v.length>0&&v.trim()===v&&!/[\u0000-\u001f]/.test(v)),
   '不接受空参数或控制字符')
  if(options[action].includes('apply'))ensure(!!o.apply===!!o.expect,'应用必须使用同一次预演的 --expect')
+ if(action==='init'){
+  ensure(!o['binding-only']||!(o.roles||o.native||o.blank),'单独绑定不能与六岗操作合用')
+  if(!o['binding-only']&&(o.hosted||o.blank||o.native))o.roles=true
+  ensure(!o.roles||!o.sandbox,'六岗须使用已核实的本端项目根，不接受替代目录')
+ }
  let hint,ctx
  const pending=reason=>{
   ensure(action==='status',reason+'，待接入')
@@ -47,7 +53,7 @@ export async function platformCommand([action='status',...args]){
  ensure(!o.platform||platforms.includes(o.platform),'未知平台')
  try{hint=detect(o.platform)}catch{return pending('请核实本机 Orca 当前对话及唯一工作区')}
  if(hint.reason)return pending(hint.reason)
- ensure(hint.platform==='codex'||['status','init','read'].includes(action),'本工具未接入任务、归档或迁移权限')
+ ensure(hint.platform==='codex'||['status','init','read','coordinate'].includes(action),'本工具未接入任务、归档或迁移权限')
  try{ctx=verifiedScope(await platformAdapter(hint.platform,o,action))}
  catch(error){
   const reason=['当前宿主登记不符','当前原生句柄工具待核','原生号字段缺失','当前原生会话不符','宿主目录冲突','需明确宿主工作区存放根与管家根',
@@ -56,11 +62,33 @@ export async function platformCommand([action='status',...args]){
   return pending(reason+'。请从原项目对话核实宿主当前记录和两根后重试')
  }
  if(action==='status'){
-  const view={...describe(ctx.scope),index:catalogState(ctx.scope)}
+  const view={...describe(ctx.scope),index:catalogState(ctx.scope),capabilities:{
+   files:'platform init --roles',binding:'platform init',native:'platform init --native',
+   read:'platform read --summary',coordinate:'platform coordinate --file 仅分级，不派发',
+   ...(hint.platform==='codex'?{}:{formal:'正式协调缺本端受管派单与在岗授权适配',
+    roster:'仅核现有登记，不建册',find:'仅核本端六岗位置，职责查找需在用名册',
+    brief:'缺已核直属、职责和交代入口',training:'缺本端在用培训登记与写权限',
+    evidence:'缺原始回执、直属及本端写入口'})}}
   ctx.recheck()
   return view
  }
+ if(action==='init'&&o.roles){
+  const {initializeRoles}=await import('./platform-init.mjs')
+  return initializeRoles(ctx,o)
+ }
  if(action==='init')return initialize(ctx,o)
+ if(action==='coordinate'){
+  const file=o.file
+  ensure(file&&isAbsolute(file)&&normalize(file)===file&&insideRoot(ctx.scope.workspace,file)&&
+   /\.json$/i.test(file),'仅接受当前已核项目下的分级 JSON 绝对路径')
+  const {verification}=await import('./coordination-verify.mjs')
+  ctx.recheck()
+  const input=load(file,131072)
+  const view=verification(JSON.parse(decode(input)))
+  ctx.recheck()
+  ensure(load(file,131072).equals(input),'分级输入有变化')
+  return {...view,changed:false,permissionsGranted:false}
+ }
  if(action==='read'){
   if(o.summary&&!o.item){
    ensure(!o.expect,'具体资料请逐件核对版本')

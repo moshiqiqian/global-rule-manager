@@ -53,6 +53,10 @@ function fixture(t,platform,project=platform==='codex'?'综合':'示例'){
 const f=require('node:fs'),c=require('node:child_process'),e=process.env
 const base=process.cwd(),name=require('node:path').basename(base),root={hostId:'local',projectId:'repo:folder',repoId:'folder',path:base}
 const worktreeId=name==='综合'?'folder::'+base:'workspace'
+if(e.FAIL_FILE){
+ const link=f.linkSync
+ f.linkSync=(tmp,target)=>{if(target===e.FAIL_FILE)throw Error('isolated failure');return link(tmp,target)}
+}
 for(const m of ['lstatSync','readdirSync','readFileSync','openSync','existsSync','mkdirSync']){
  const fn=f[m]
  f[m]=function(p,...args){
@@ -72,6 +76,10 @@ c.execFileSync=(bin,args)=>{
   'project list':{projects:[{id:root.projectId,kind:'folder',sourceRepoIds:['folder'],displayName:name}]},
   'project setups --host local':{setups:[{...root,id:'setup',kind:'folder',setupState:'ready'}]}
  }
+ if(e.SIX){
+  const value=require(e.SIX)(args.slice(0,-1),responses,base)
+  if(value!==undefined)return JSON.stringify({ok:true,result:value})
+ }
  if(!responses[cmd])throw Error('unexpected command')
  return JSON.stringify({ok:true,result:responses[cmd]})
 }
@@ -80,7 +88,7 @@ require('node:module').syncBuiltinESMExports()
  function run(args,overrides={},ok=true,base=root){
   const env={HOME:dir,USERPROFILE:dir,SystemRoot:process.env.SystemRoot,APPDATA:app,ORCA_USER_DATA_PATH:home,
    ORCA_AGENT_SESSION_ID:host,[native]:raw,MOCK_TOOL:platform,...overrides}
-  const r=spawnSync(process.execPath,['--no-warnings','--require',mock,entry,'platform',...args,
+  const r=spawnSync(process.execPath,['--no-warnings','--require',mock,entry,...(overrides.DIRECT?[]:['platform']),...args,
    '--workspace',base,'--manager',manager],{cwd,env,encoding:'utf8'})
   assert.equal(r.status,ok?0:1,JSON.stringify([args,r.stderr,r.stdout.slice(0,200)]))
   return ok?JSON.parse(r.stdout):r.stderr
@@ -150,6 +158,112 @@ for(const platform of [tool,'opencode']){
   assert.deepEqual(fs.readdirSync(manager),[])
  })
 }
+
+test('已绑定综合从旧入口补六岗，保留手改，按真实工具换根与重入',t=>{
+ const {run,manager,cwd,root,record}=fixture(t,tool,'综合')
+ record(raw,'folder::'+cwd)
+ const bound=run(['init'])
+ run(['init','--apply','--expect',bound.token])
+ const args=['init','--roles'],legacy=['init','--blank'],env={DIRECT:'1',BLOCK:JSON.stringify([
+  path.join(path.dirname(root),'codex'),path.join(path.dirname(root),'opencode'),path.join(manager,'自动任务')])}
+ const before=run(legacy,env)
+ assert.equal(before.token,run(args).token)
+ assert.equal(before.token,run(['init'],env).token)
+ assert.equal(before.initialized,true)
+ assert.deepEqual(before.create,[])
+ assert.deepEqual(before.roles.map(r=>r.role),['综合','开发','质检','测试','杂活','调度'])
+ assert.ok(before.roles.every(r=>r.template==='create'))
+ assert.deepEqual(fs.readdirSync(cwd),[])
+ assert.deepEqual(fs.readdirSync(root),['综合'])
+ const file=path.join(cwd,'AGENTS.md')
+ fs.writeFileSync(file,'手改保留')
+ run([...legacy,'--apply','--expect',before.token],env,false)
+ const next=run(args)
+ const done=run([...legacy,'--apply','--expect',next.token],env)
+ assert.equal(done.filesWritten,5)
+ assert.equal(done.permissionsGranted,false)
+ assert.equal(done.createdSessions,0)
+ assert.ok(done.filesComplete)
+ assert.equal(fs.readFileSync(file,'utf8'),'手改保留')
+ for(const {role} of done.roles.slice(1)){
+  const text=fs.readFileSync(path.join(root,role,'AGENTS.md'),'utf8')
+  assert.ok(text.startsWith('# '+role+'\n'))
+  assert.match(text,/platform read --item index/)
+  assert.doesNotMatch(text,/demo-native|demo-host/)
+ }
+ const last=run(args)
+ assert.equal(run([...args,'--apply','--expect',last.token]).applied,0)
+ assert.equal(run(['init','--binding-only']).roles,undefined)
+ run(args,{INSTANCE:'changed'},false)
+ run(args,env,false,path.join(root,'forbidden'))
+})
+
+test('原生六岗只核本端精确位置，既有职责与授权分判，丢回包不重建',t=>{
+ const {run,manager,cwd,root,record}=fixture(t,tool,'综合')
+ const workspace='folder::'+cwd
+ record(raw,workspace)
+ const args=['init','--native'],files=['init','--roles']
+ const preview=run(files)
+ run([...files,'--apply','--expect',preview.token])
+ const env={SIX:fileURLToPath(new URL('./six-host.cjs',import.meta.url))}
+ const first=run(args,env)
+ assert.equal(first.managed,false)
+ assert.equal(first.roles[0].chat,'current')
+ assert.deepEqual(first.roles.slice(1).map(r=>r.action),Array(5).fill('folder'))
+ run([...args,'--apply','--expect',first.token],env,false)
+ const state=path.join(path.dirname(root),'mock-state.json')
+ assert.equal(fs.existsSync(state),false)
+ const key=sha(tool+'\0'+raw).slice(0,20)
+ const put=(rel,obj)=>{
+  const file=path.join(manager,'全局规则管理',rel)
+  fs.mkdirSync(path.dirname(file),{recursive:true})
+  fs.writeFileSync(file,JSON.stringify({schema:1,...obj}))
+ }
+ put('global/managed-sessions.json',{entries:[{platform:tool,key,day:'2026-01-01',label:'综合',scope:'general'}]})
+ put('global/management.json',{key,platform:tool,access:'all-sessions'})
+ put('global/retired-sessions.json',{items:[]})
+ put('global/session-groups.json',{groups:[{id:'coordination',owner:key,members:[]}]})
+ put('state/client-roster.json',{entries:[{key,identity:sha('orca\0'+tool+'\0'+host).slice(0,20)}]})
+ put('management/从对话派单表.json',{rows:[{platform:tool,key,id:host,project:'综合',projectId:'repo:folder',
+  path:cwd,workspace,name:'综合',address:'orca_session_id:'+host,active:true,verified:true}]})
+ const plan=run(args,env)
+ assert.equal(plan.managed,true)
+ const result=run([...args,'--apply','--expect',plan.token],env)
+ assert.equal(result.applied,5,JSON.stringify(result.roles))
+ const launch=run(args,env)
+ assert.deepEqual(launch.roles.slice(1).map(r=>r.action),Array(5).fill('chat'))
+ assert.ok(run(args,{...env,TRUNCATED:'1'}).roles.every(x=>!x.action))
+ const done=run([...args,'--apply','--expect',launch.token],{...env,BAD_CHAT:'杂活',LOST:'测试'})
+ assert.equal(done.createdSessions,3)
+ assert.equal(done.roles.filter(r=>r.attempt==='pending').length,2)
+ const again=run(args,env)
+ assert.ok(again.roles.every(r=>!r.action))
+ assert.equal(run([...args,'--apply','--expect',again.token],env).applied,0)
+ assert.equal(JSON.parse(fs.readFileSync(state)).calls,5)
+})
+
+test('OpenCode 只在本端补缺，写入中断撤回，分级不依赖派单表',t=>{
+ const {run,cwd,manager,root}=fixture(t,'opencode')
+ const file=path.join(cwd,'example.json')
+ const q={schema:1,order:'grade',requester:'开发',complex:false,simple:true,steps:[],changes:[
+  {id:'word',kind:'text',effect:'none',risk:'low',reason:'修改提示语'}]}
+ fs.writeFileSync(file,JSON.stringify(q))
+ const input=['coordinate','--file',file]
+ const view=run(input)
+ assert.equal(view.changed,false)
+ assert.equal(view.verification[0].grade,'文字')
+ run(['coordinate','--file',path.join(root,'forbidden.json')],{},false)
+ const plan=run(['init','--roles'])
+ const apply=['init','--roles','--apply','--expect',plan.token]
+ run(apply,{FAIL_FILE:path.join(root,'测试','AGENTS.md')},false)
+ assert.deepEqual(fs.readdirSync(root),['示例'])
+ assert.deepEqual(fs.readdirSync(manager),[])
+ const done=run(apply)
+ assert.equal(done.filesWritten,8)
+ assert.equal(done.filesComplete,true)
+ assert.equal(run(['init','--roles']).roles.filter(r=>r.template==='preserve').length,6)
+ assert.equal(fs.readFileSync(file,'utf8'),JSON.stringify(q))
+})
 
 test('本人可核但未建绑定时读取公共原件，索引不能赋权，摘要不带私料',t=>{
  const {run,manager}=fixture(t,tool)
@@ -316,6 +430,10 @@ test('Codex 原登记逐项核实，缺本人文件不挡外置，缺原件不�
  put(folder+'scope.json',pin)
  put(folder+'sources.json',{ids:['C01','M02'],local:['RULES.md','memory.md']})
  put('global/sources.json',fs.readFileSync(new URL('../../references/lineage.json',import.meta.url),'utf8'))
+ const roles=run(['init','--roles'],env)
+ assert.equal(roles.platform,'codex')
+ assert.equal(roles.roles.length,6)
+ assert.equal(roles.applied,0)
  put(folder+'RULES.md','## 组内共享规则\n- 保留核对依据\n## 其他\n- 不应发布')
  put('外置记忆/综合/综合规则.md','示例原件')
  const first=run(['read','--summary'],env)

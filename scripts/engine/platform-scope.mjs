@@ -72,7 +72,7 @@ export function bindScope(proof){
  const dispatch=path.join(domain,'dispatch'),shared=path.join(domain,'groups')
  return Object.freeze({platform,owner,binding,version,manager,workspace,center,domain,personal,records,dispatch,shared,
   tasks,backup,groups,references,profile,summaries,sandbox:!!sandbox,project,common:path.join(manager,'自动任务','common'),
-  groupReason:proof.groupReason})
+  groupReason:proof.groupReason,principal:proof.principal})
 }
 export function anchor(scope){
  const file=under(scope.personal,'binding.json')
@@ -108,7 +108,7 @@ export async function platformAdapter(platform,options,action){
  const codex=platform==='codex'
  const roots=codex?pair(workspace,manager):null
  const local=codex?await import('../memory/local-lessons.mjs'):null
- const roles=!codex&&!options.sandbox&&action==='read'&&
+ const roles=!codex&&!options.sandbox&&(action==='read'||options.native)&&
   !['personal','preference','memory','rules'].includes(options.item)?await import('../memory/platform-roles.mjs'):null
  return ()=>{
   const hint=platformHint(platform)
@@ -126,10 +126,17 @@ export async function platformAdapter(platform,options,action){
   }
   const proof={platform,project:a.project,instance:a.owner,session:who.id,thread:who.key,workspace:options.sandbox?path.join(options.sandbox,'工作区'):a.dir,
    manager:target,grant:member.version,groups:member.groups,sandbox:!!options.sandbox}
+  if(options.native){
+   proof.principal=Object.freeze({provider:a.provider??platform,root:a.root,instance:a.instance,
+    manager:codex&&member.groups.some(g=>g.id==='coordination'&&g.owner===who.key)})
+   proof.grant=digest([proof.grant,proof.principal])
+  }
   if(!roles)return proof
   const scope=bindScope(proof)
   if(!anchor(scope).present)return {...proof,groupReason:'缺本端本人及项目实例绑定'}
   const access=roles.membership(scope,who,nativeHint(platform,process.env))
+  if(options.native)proof.principal=Object.freeze({...proof.principal,
+   manager:access.groups.some(g=>g.id==='coordination'&&g.role==='owner')})
   return {...proof,groups:access.groups,groupReason:access.reason,grant:digest([proof.grant,access])}
  }
 }
