@@ -112,7 +112,8 @@ export function registered(w,provider,self){
     (provider==='codex'||r.transport==='acp'&&r.tool===provider))
    handles.add(r.native)
   }
-  return rows.map(r=>({id:r.id,native:!!r.native,version:sha(JSON.stringify(r))})).sort((a,b)=>a.id.localeCompare(b.id))
+  return rows.map(r=>({id:r.id,native:!!r.native,version:sha(JSON.stringify(r)),
+   key:r.native?sha(provider+'\0'+r.native).slice(0,20):null})).sort((a,b)=>a.id.localeCompare(b.id))
  })
 }
 

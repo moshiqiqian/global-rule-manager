@@ -73,6 +73,14 @@ function locate(id,p,tool,allowedWorkspace){
   const match=one(row,true)
   ensure(row.isMainWorktree&&pin===sha(JSON.stringify(['local',match.setup,match.project,match.root,match.instance])),'原始环境实例已变，暂停读取')
  }
- return {...main,owner,proof,hierarchy,origin,current:w.path,child:!w.isMainWorktree,
+ function primary(name){
+  const dir=path.join(allowedWorkspace,name)
+  const t=unique(list.worktrees.filter(t=>same(t.path,dir)),'本端岗位位置待核')
+  const role=one(t,false)
+  ensure(t.isMainWorktree&&t.path===dir&&role.name===name&&
+   setups.filter(x=>x.hostId==='local'&&same(x.path,dir)).length===1,'缺少本端主工作区')
+  return role
+ }
+ return {...main,owner,proof,hierarchy,origin,primary,current:w.path,child:!w.isMainWorktree,
   ...(allowedWorkspace?{localRows:list.worktrees}:{})}
 }

@@ -17,6 +17,7 @@ module.exports=(args,pages,base)=>{
  const cmd=args.slice(0,2).join(' ')
  if(!args.includes('--environment'))return
  if(option('environment')!=='local')throw Error('outside')
+ if(cmd==='orchestration inbox')process.exit(78)
  if(cmd==='repo add'){
   const dir=option('path')
   if(option('kind')!=='folder'||path.dirname(dir)!==path.dirname(base)||state.folders.includes(dir))process.exit(78)

@@ -1,7 +1,7 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {checked,ensure,insideRoot,same} from './roots.mjs'
+import {checked,ensure,insideRoot,same,sha} from './roots.mjs'
 import {pair,current,digest,load} from './codex-local.mjs'
 import {currentPlace} from './host-response.mjs'
 import {currentNative,nativeHint} from './platform-native.mjs'
@@ -126,6 +126,11 @@ export async function platformAdapter(platform,options,action){
   }
   const proof={platform,project:a.project,instance:a.owner,session:who.id,thread:who.key,workspace:options.sandbox?path.join(options.sandbox,'工作区'):a.dir,
    manager:target,grant:member.version,groups:member.groups,sandbox:!!options.sandbox}
+  if(action==='find'&&!codex){
+   proof.principal=Object.freeze({provider:a.provider,name:a.name,root:a.root,project:a.project,
+    instance:a.instance,dir:a.dir,id:who.id,key:sha(a.provider+'\0'+nativeHint(platform,process.env)).slice(0,20)})
+   proof.grant=digest([proof.grant,proof.principal])
+  }
   if(options.native){
    proof.principal=Object.freeze({provider:a.provider??platform,root:a.root,instance:a.instance,
     manager:codex&&member.groups.some(g=>g.id==='coordination'&&g.owner===who.key)})

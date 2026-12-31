@@ -152,7 +152,9 @@ node --no-warnings scripts/transfer/install.mjs --rollback "$old" "$now"
 
 开发原单开工时查阅[监工规则](references/监工规则.md)。新项目的 `AGENTS.md` 指向同一份文件。
 
-“找开发下负责记忆的专项，未核身份不要发消息。”在本机已建好受管名册时可查以下入口。`find` 的两个位置参数是主管与任务词。旧格式或证据不全时保持待核。
+在 Antigravity 或 OpenCode 的综合原对话用 `node --no-warnings $k platform find --role 开发 --summary` 查本端独立主岗。位置、原号接续、培训验收和正式派单分开核，具体用法见 [Skill 说明](SKILL.md)。不读取收件箱，不自动发单。按组读取另用 `platform read --summary`，缺本端授权不读相应资料。
+
+“找开发下负责记忆的专项，未核身份不要发消息。”在 Codex 本机已建好受管名册时可查以下入口。`find` 的两个位置参数是主管与任务词。旧格式或证据不全时保持待核。
 
 ```powershell
 node --no-warnings "$skill/scripts/keeper.mjs" find 综合/开发 "记忆管理 Skill" --project 开发

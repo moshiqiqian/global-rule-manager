@@ -83,6 +83,17 @@ function presence(w,provider){
  return {records,ids,opened}
 }
 
+export {confirm as confirmPosition}
+// Inspect only one explicitly requested project in this installation.
+export function rolePosition(s,role){
+ const dir=under(path.dirname(s.workspace),role)
+ ok(fs.lstatSync(dir).isDirectory())
+ const w=location(inventory(),dir,role)
+ ok(w)
+ const {records,opened}=presence(w,s.principal.provider)
+ return {dir,w,records,opened}
+}
+
 function roster(s,w,dir,role,ids){
  // Only a verified management principal may correlate someone else's dispatch
  // record. No enrollment, index repair or training write is performed here.
@@ -149,7 +160,7 @@ function inspect(s,root,r,list){
     row.chat='absent'
     command=['agent','launch','--surface','chat','--agent',provider,'--worktree','id:'+w.id]
    }
-   proof=[w,ids,reg,records,opened]
+   proof=[w,ids,reg,records.map(({id,native,version})=>({id,native,version})),opened]
   }
   const original=digest(['setup',s.platform,dir,'folder'])
   if(w&&!here){

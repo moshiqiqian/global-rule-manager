@@ -53,7 +53,7 @@ export function registry({center}){
  const dispatch=doc('management/从对话派单表.json')
  ensure([managed,clients].every(d=>d.schema===1)&&[1,2].includes(dispatch.schema)&&
   [managed.entries,managed.missing??[],clients.entries,dispatch.rows].every(Array.isArray),'本机登记格式待核')
- return {managed,clients:clients.entries,rows:dispatch.rows}
+ return {managed,clients:clients.entries,rows:dispatch.rows,schema:dispatch.schema}
 }
 export function identify({managed,clients,rows},key,id){
  const p=unique(managed.entries,x=>x.key===key)

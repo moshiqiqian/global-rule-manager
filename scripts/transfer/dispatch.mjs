@@ -1,3 +1,4 @@
+import {ready} from './training-proof.mjs'
 import {inspectTrail,scope,assertTrails,pinWitnesses,transitionIssue} from './continuity.mjs'
 export {scope}
 import fs from 'node:fs'
@@ -38,7 +39,7 @@ export function reconcile(live,prior=[],now=new Date().toISOString(),portable=fa
  return rows
 }
 export const verifiedHere=r=>!inspectTrail(r)&&r.history.some(e=>e.scope===scope(r)&&e.status==='已通过'&&e.review?.approval===e.proof)
-export const ready=r=>r.active&&r.verified&&r.status==='已通过'&&r.required===r.version&&!inspectTrail(r)&&r.history.some(e=>e.scope===scope(r)&&e.version===r.version&&e.status==='已通过'&&e.review?.approval===r.proof)
+export {ready}
 export function lookup(rows,manager,query,project){
  check(rows.length,'名册待初始化，请核对后执行 roster --confirmed')
  const pool=rows.filter(r=>r.active&&(r.manager===manager||r.managerId===bare(manager))&&(!project||project===r.project))

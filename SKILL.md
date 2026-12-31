@@ -18,6 +18,8 @@ description: "工作区与记忆管家。响应准备迁移、恢复迁移、初
 
 文件核齐后由获准的本端本人用 `platform init --native` 逐岗核项目、就绪设置、主工作区实例与本机 Chat。只按实际路径和返回的工作区 ID 定位，显示名须与目录末级一致。先查原号登记，再核打开位置。`presence=registered-unmounted` 表示已登记未挂载，沿用原号。空标题、空位置、末端号缺证、冲突、在途或回执不明均不另建、不重发。只有确缺且已获授权、独占时才按本岗 `command` 补缺，先补 folder 后复演。程序应用还须本端综合管理职责和同次令牌。`outcome.kind=structured` 取 `outcome.sessionId` 回查原号、工具与登记，兼容 Chat 回执。终端待核。无面板时各岗本人仍须核原号、当前原生号、项目实例及目录。受理不证明已读，位置和绑定不授职或组权。
 
+Antigravity 或 OpenCode 的综合本人在原项目用 `platform find --role 开发 --summary` 查本端独立主岗。只在需要核对已留的原交代与回件时，两项一起追加 `--handoff <原消息号> --reply <原回件号>`。仅凭当期受管轨迹的直接配对核实，不能凭线程、受理或回信认定通过。`candidate` 是位置候选，`reusable` 只表示可沿用原号。仅 `dispatchable=true` 时按相同参数去掉 `--summary` 并加 `--expect <完整 version>` 复核后在本机取地址。仅在原授权内用原生交接，已办不重发。查询不发送、不登记、不代签。按组读取另核本人显式组权。
+
 按 `status` 的 `capabilities` 分项接续。`platform coordinate --file` 只在本人项目内读取明确指定的四档直答 JSON，不代替正式协调。缺本端名册、直属、培训或回执写入能力时，不借旧 Codex 的 roster、brief、training、evidence、find 补缺，不改任务与计划。
 
 独立副本按[本机平台隔离](references/本机平台隔离.md)明确 `--workspace` 与 `--manager`。已登记的 Codex 仍按原件查 `platform read`，用 `platform tasks` 核对本期本端证据。`platform backup`、`verify`、`restore`、`undo` 依手册逐项核文件、实际根和回退范围。公共任务一次占位，专属任务与个人、组内、派单和归档分域，外部资料须按件授权。
@@ -51,7 +53,7 @@ description: "工作区与记忆管家。响应准备迁移、恢复迁移、初
 
 “恢复对话”按[接回与归档](references/归档与切换.md)核对当前身份，执行 keeper.mjs resume，只生成独立接续副本。用户明确无旧资料时，初始化项目与工作区使用 init --blank。
 
-新建、恢复或首次派单前，直属主对话按[交代流程](references/迁移与任务.md)运行 keeper.mjs brief，交代职责、适用规则、权限、验收和回信路径。已交代的查重，规则变化只补差异。用 keeper.mjs training 按版本核对直属全量名册，evidence 记录送达与复述，find 直查本机从对话派单表。无证据不重发，不代其他组交代。
+在已获准的 Codex 环境中新建、恢复或首次派单前，直属主对话按[交代流程](references/迁移与任务.md)运行 keeper.mjs brief，交代职责、适用规则、权限、验收和回信路径。已交代的查重，规则变化只补差异。用 keeper.mjs training 按版本核对直属全量名册，evidence 记录送达与复述，find 直查本机从对话派单表。无证据不重发，不代其他组交代。
 
 遇到「准备迁移」「恢复迁移」「初始化」「初始化项目与工作区」「恢复工作区和记忆」「备份」「备份工作区和记忆」或任务管理请求时，先读[迁移与任务](references/迁移与任务.md)。使用本技能的 scripts/keeper.mjs。准备迁移用 prepare，恢复迁移用 recover --file 指定本地资料目录、普通解压目录或资料 ZIP。先预演，明确应用后按摘要确认。备份用 local-backup，禁止自动联网。恢复后用 context 核对当前会话资料，按组读取原件。核准的自动任务随同一个离线包，未核材料仅保全待查，按 tasks 根读取 T01。用 tasks summary 单查 00:10。旧机回执不作新机成功依据。查询时读取当前清单 并核对 tasks，执行、注册、启停和改期分别需要明确指令。
 

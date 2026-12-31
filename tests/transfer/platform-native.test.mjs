@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url'
 import {platformHint} from '../../scripts/engine/platform-scope.mjs'
 import {keyFor,clientFor} from '../../scripts/engine/codex-local.mjs'
 import {sha} from '../../scripts/engine/roots.mjs'
+import {scope as trainingScope} from '../../scripts/transfer/training-proof.mjs'
 
 const entry=fileURLToPath(new URL('../../scripts/keeper.mjs',import.meta.url))
 const raw='demo-native'
@@ -103,6 +104,139 @@ require('node:module').syncBuiltinESMExports()
   return ok?JSON.parse(r.stdout):r.stderr
  }
  return {run,manager,cwd,root,record,native,db}
+}
+function twoRoles(t,project,role='开发'){
+ const {run,manager,cwd,root,record,db}=fixture(t,tool,project)
+ const workspace=project==='综合'?'folder::'+cwd:'workspace'
+ record(raw,workspace)
+ const init=run(['init'])
+ run(['init','--apply','--expect',init.token])
+ const center=path.join(manager,'全局规则管理')
+ const put=(rel,value)=>{
+  const file=path.join(center,rel)
+  fs.mkdirSync(path.dirname(file),{recursive:true})
+  fs.writeFileSync(file,typeof value==='string'?value:JSON.stringify({schema:1,...value}))
+ }
+ const key=(...p)=>sha(p.join('\0')).slice(0,20)
+ const row=name=>{
+  const own=project===name,id=own?host:'other-host'
+  return {id,key:key(tool,own?raw:'other-handle'),name,project:name,platform:tool,workspace:own?workspace:'actual-1',
+   path:path.join(root,name),instanceId:own?'one':'instance1',projectId:own?'repo:folder':'repo:folder1',
+   duty:'职责-'+name,active:true,verified:true,address:'orca_session_id:'+id,generation:1,history:[]}
+ }
+ const parent=row('综合'),child=row(role),other=project==='综合'?child:parent
+ Object.assign(child,{managerId:parent.id,managerKey:parent.key,managerWorkspace:parent.workspace,manager:'综合/综合'})
+ fs.mkdirSync(other.path)
+ db.prepare('INSERT INTO agent_session_records VALUES (?,?)').run(other.id,JSON.stringify({
+  schemaVersion:2,sessionId:other.id,provider:tool,location:{executionHostId:'local',workspaceId:other.workspace},
+  providerHandleChain:[{handle:{transport:'acp',agent:tool,nativeId:'other-handle'}}]}))
+ const file=path.join(path.dirname(root),'mock-state.json')
+ fs.writeFileSync(file,JSON.stringify({folders:[other.path],chats:{[other.workspace]:{orcaSessionId:other.id,unmounted:true}},calls:0}))
+ const env={SIX:fileURLToPath(new URL('./six-host.cjs',import.meta.url))}
+ const master={platform:tool,key:parent.key,access:'all-sessions'}
+ const rows=[parent,child]
+ const pins=rows.map(r=>({key:r.key,platform:tool,scope:'general',day:'2026-01-01',
+  ...(r===parent?{label:'综合'}:{label:'其他',project:role})}))
+ function write(){
+  put('global/management.json',master)
+  put('global/managed-sessions.json',{entries:pins})
+  put('global/retired-sessions.json',{items:[]})
+  put('state/client-roster.json',{entries:rows.map(r=>({key:r.key,identity:key('orca',tool,r.id)}))})
+  put('management/从对话派单表.json',{schema:2,rows})
+ }
+ write()
+ return {child,parent,master,write,pins,put,center,env,run,file,db}
+}
+test('正式派单与原号回信分判，未登记不借权，已验只向本端直属按版本返回地址',t=>{
+ const {child:r,parent,master,write,center,env,run,file,db}=twoRoles(t,'综合')
+ const blocks=['外置记忆','conversations','state/bindings','state/group-sources','共享记忆']
+ env.BLOCK=JSON.stringify(blocks.map(f=>path.join(center,f)))
+ const delivery='msg_delivery'
+ const msg={id:'msg_response',from_handle:r.address,to_handle:parent.address,thread_id:'msg_parent'}
+ const other={...msg,id:'msg_other'}
+ const args=['find','--role','开发']
+ const check=(m=msg,extra=['--summary'],ok=true,original=delivery)=>
+  run([...args,'--handoff',original,'--reply',m.id,...extra],env,ok)
+ master.platform='codex';write()
+ const waiting=check()
+ assert.equal(waiting.position,'registered-unmounted')
+ assert.equal(waiting.reusable,false)
+ assert.equal(waiting.association,'pending')
+ assert.equal(waiting.dispatchable,false)
+ assert.doesNotMatch(JSON.stringify(waiting),/不得回传|demo-host|other-host/)
+ master.platform=tool;write()
+ assert.equal(check().training,false)
+ const base={actor:parent.id,workspace:r.workspace,id:r.id,version:'v1',scope:trainingScope(r)}
+ const review={delivery,reply:msg.id,verdict:'通过',approval:'approval'}
+ Object.assign(r,{required:'v1',version:'v1',status:'已通过',proof:review.approval,history:[
+  {...base,status:'已送达待复述',at:'2026-01-01T00:01:00Z',proof:review.delivery},
+  {...base,status:'已通过',at:'2026-01-01T00:02:00Z',proof:review.approval,review}]})
+ write()
+ const view=check()
+ assert.equal(view.dispatchable,true,JSON.stringify(view))
+ assert.equal(view.association,'direct')
+ assert.equal(view.reusable,true)
+ assert.equal(run([...args,'--summary'],env).association,'not-requested')
+ assert.equal(view.sent,false)
+ assert.ok(!view.address)
+ assert.equal(check(msg,['--expect',view.version]).address,r.address)
+ assert.equal(check(other).reusable,false)
+ assert.equal(check(other).dispatchable,false)
+ assert.equal(check(msg,['--summary'],true,msg.thread_id).correlated,false)
+ assert.equal(check(other,['--summary'],true,msg.thread_id).dispatchable,false)
+ check(other,['--expect',view.version],false)
+ r.required='v2';write()
+ check(msg,['--expect',view.version],false)
+ assert.equal(check().dispatchable,false)
+ r.required='v1';review.reply=review.delivery;write()
+ assert.equal(check().dispatchable,false)
+ review.reply=msg.id;r.managerWorkspace='other';write()
+ assert.equal(check().dispatchable,false)
+ r.managerWorkspace=parent.workspace;r.platform='codex';write()
+ assert.equal(check().dispatchable,false)
+ r.platform=tool;write()
+ db.exec("INSERT INTO agent_session_records SELECT 'secondary',json_set(record_json,'$.sessionId','secondary','$.providerHandleChain[0].handle.nativeId','another-handle') FROM agent_session_records WHERE session_id='other-host'")
+ check(msg,['--expect',view.version],false)
+ const matched=check()
+ assert.equal(matched.position,'registered-unmounted')
+ assert.ok(matched.candidate&&matched.reusable&&matched.dispatchable)
+ assert.equal(JSON.parse(fs.readFileSync(file)).calls,0)
+})
+for(const [role,group,id,d1,d2] of [['开发','development','D01','开发与质检/开发与质检规则.md','开发与质检/开发与质检注意事项.md'],
+ ['测试','testing','TS01','测试/测试规则.md','测试/测试注意事项.md']]){
+ test(role+' 独立主岗按明确本端组权访问，隔离同名他端，撤权不触访',t=>{
+  const {child,master,pins,write,put,center,env,run}=twoRoles(t,role,role)
+  const foreign='a'.repeat(20)
+  pins.push({key:foreign,platform:'codex',scope:'general',label:'综合',day:'2026-01-01'})
+  write()
+  const own={id:group,owner:child.key,members:[],platform:tool}
+  put('global/session-groups.json',{groups:[{id:group,owner:foreign,platform:'codex',members:[]},own]})
+  const name='其他-'+child.key,base='conversations/'+tool+'/'+name+'/'
+  put('state/bindings/'+tool+'/'+child.key+'.json',{name,label:'其他'})
+  put(base+'scope.json',pins[1])
+  put(base+'sources.json',{ids:['C01'],local:['RULES.md']})
+  put(base+'RULES.md','## 组内共享规则\n- 核对原件\n- 个人记录\n## 其他\n- 不共享')
+  put('外置记忆/'+d1,'本端适用')
+  put('外置记忆/'+d2,'第二件')
+  const none={...env,BLOCK:JSON.stringify(['外置记忆','conversations','state/bindings','state/group-sources','共享记忆'].map(f=>path.join(center,f)))}
+  const args=['read','--item',id],shared=['read','--item','group:'+group]
+  if(group==='development'){
+   run(args,none,false)
+   put('state/group-memory/development-members.json',{members:[child]})
+  }
+  assert.equal(run(args,env).text,'本端适用')
+  assert.deepEqual(run(shared,env).document.rules,['核对原件'])
+  const summary=run(['read','--summary'],env)
+  assert.ok(summary.group&&summary.external&&summary.shared&&!summary.permissionsGranted)
+  assert.doesNotMatch(JSON.stringify(summary),/本端适用|核对原件|other-host/)
+  put('global/session-groups.json',{groups:[own,own]})
+  run(args,none,false)
+  put('global/session-groups.json',{groups:[own]})
+  master.platform='codex';write()
+  run(shared,none,false)
+  master.platform=tool;child.managerId='other';write()
+  run(args,none,false)
+ })
 }
 test('OpenCode 的原生工具编号必须与当前登记逐字相同',t=>{
  const {record,run}=fixture(t,'opencode')
