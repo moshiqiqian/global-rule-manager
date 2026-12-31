@@ -1,7 +1,7 @@
 import {parseArgs} from 'node:util'
 import {dirname} from 'node:path'
 import {ensure,sha} from '../engine/roots.mjs'
-import {platformHint,codexAdapter,verifiedScope,anchor,describe,demand} from '../engine/platform-scope.mjs'
+import {platforms,detect,platformAdapter,verifiedScope,anchor,describe,demand} from '../engine/platform-scope.mjs'
 import {publish} from './offline-io.mjs'
 
 const options={
@@ -33,17 +33,22 @@ export async function platformCommand([action='status',...args]){
  ensure(Object.values(o).every(v=>v===true||typeof v==='string'&&v.length>0&&v.trim()===v&&!/[\u0000-\u001f]/.test(v)),
   '不接受空参数或控制字符')
  if(options[action].includes('apply'))ensure(!!o.apply===!!o.expect,'应用必须使用同一次预演的 --expect')
- const hint=platformHint(o.platform)
- if(hint.reason){
-  ensure(action==='status',hint.reason+'，待接入')
-  return {...hint,identity:'pending',initialized:false,access:false,createdSessions:0,permissionsGranted:false,scheduled:false}
- }
- let ctx
- try{ctx=verifiedScope(await codexAdapter(o))}
- catch(error){
-  if(action!=='status')throw Error('本机身份或工作区根待核，未接入 '+(error.code??''))
-  return {platform:hint.platform,identity:'pending',access:false,reason:'当前会话、工作区、根或登记待核',
+ let hint,ctx
+ const pending=reason=>{
+  ensure(action==='status',reason+'，待接入')
+  return {platform:hint?.platform??null,identity:'pending',access:false,reason,
    initialized:false,createdSessions:0,permissionsGranted:false,scheduled:false}
+ }
+ ensure(!o.platform||platforms.includes(o.platform),'未知平台')
+ try{hint=detect(o.platform)}catch{return pending('请核实本机 Orca 当前对话及唯一工作区')}
+ if(hint.reason)return pending(hint.reason)
+ ensure(hint.platform==='codex'||action==='status'||action==='init','本工具只支持本人绑定核对与初始化，未授予资料或任务权限')
+ try{ctx=verifiedScope(await platformAdapter(hint.platform,o))}
+ catch(error){
+  const reason=['当前宿主登记不符','当前原生句柄工具待核','原生号字段缺失','当前原生会话不符','宿主目录冲突','需明确宿主工作区存放根与管家根',
+   '工具、工作区存放根与管家根不一致','现装入口不能改用其他管家根','当前工作区不在明示的项目根'].includes(error.message)?
+   error.message:'当前工具、项目实例、目录或登记待核'
+  return pending(reason+'。请从原项目对话核实宿主当前记录和两根后重试')
  }
  if(action==='status'){
   const view=describe(ctx.scope)
@@ -51,7 +56,7 @@ export async function platformCommand([action='status',...args]){
   return view
  }
  if(action==='init')return initialize(ctx,o)
- if(action==='read'&&!ctx.scope.sandbox&&/^(C01|M02|D0[12]|TS0[12]|CG0[12]|group:[a-z]+)$/.test(o.item)){
+ if(action==='read'&&ctx.scope.platform==='codex'&&!ctx.scope.sandbox&&/^(C01|M02|D0[12]|TS0[12]|CG0[12]|group:[a-z]+)$/.test(o.item)){
   const {localLessons}=await import('../memory/local-lessons.mjs')
   const group=o.item.startsWith('group:')
   const {document,version,groups}=localLessons({lessons:true,document:group?undefined:o.item,expect:o.expect},

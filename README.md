@@ -4,7 +4,7 @@
 
 ## 快速上手
 
-在已登记的本机 Codex 会话中，从 Skill 根目录执行 `node --no-warnings scripts/keeper.mjs platform status`。独立副本需明确同一环境的 `--workspace` 和 `--manager`。看到 `identity=verified` 并核对项目与根后，运行 `platform init` 只预演当前范围。详见[本机平台隔离、任务和换根](references/本机平台隔离.md)。OpenCode 和 Antigravity 缺可信绑定时显示待接入，不选择 Codex 目录。
+在本机 Orca 的 Codex、Antigravity 或 OpenCode 原对话中，让助手“先核实当前工具与本人项目，只预演初始化”。把 `$skill` 设为已启用的 Skill 所在目录，运行 `node --no-warnings "$skill/scripts/keeper.mjs" platform status`。确认返回的工具、项目工作区和管家根符合预期，且 `identity=verified` 后，用同一路径运行 `platform init` 预演。独立副本需要明确同一环境的两根，见[本机平台隔离](references/本机平台隔离.md)。
 
 ### 旧版 Codex 离线文件准备
 
@@ -49,7 +49,7 @@ node --no-warnings "$skill/scripts/keeper.mjs" coordinate
 
 ## 位置与能力
 
-**从其他平台发起**时先看 `platform status --platform opencode` 或 `platform status --platform antigravity`。当前未接入其他端的可信身份与根。发起者候选不能选择 Codex 布局、套用权限或证明原生操作已完成。
+**本人接入**默认按当前工具核对。`--platform antigravity`、`--platform opencode` 或 `--platform codex` 只能用于核实预期，不能切换身份。若返回 `pending`，按 `reason` 在本人原对话核实宿主与原生记录。Antigravity 和 OpenCode 当前仅支持本人绑定，`access=false` 不代表初始化失败。查看 `initialized` 和 `create` 判断是否已绑定。Codex 登记、记忆和权限不会跨工具继承。
 
 例如对助手说“先核当前项目和工作区，告诉我为什么选这个父目录。只预演，不安装、不启用任务。”
 

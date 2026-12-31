@@ -3,6 +3,8 @@ import fs from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {checked,ensure,insideRoot,same} from './roots.mjs'
 import {pair,current,digest,load} from './codex-local.mjs'
+import {currentPlace} from './host-response.mjs'
+import {currentNative,nativeHint} from './platform-native.mjs'
 
 export const platforms=Object.freeze(['codex','opencode','antigravity'])
 const text=x=>typeof x==='string'&&x.length>0&&x.trim()===x&&!/[\x00-\x1f]/.test(x)
@@ -25,13 +27,20 @@ export function under(root,name){
 export function platformHint(p,env=process.env){
  if(p!==undefined)ensure(platforms.includes(p),'未知平台')
  // Unverified environment hints can only narrow capabilities. They never select a root.
- const marks=[env.ORCA_AGENT_SESSION_ID||env.CODEX_THREAD_ID,env.OPENCODE_SESSION_ID,env.ANTIGRAVITY_SESSION_ID]
- const seen=platforms.filter((_,i)=>marks[i])
+ const seen=platforms.filter(k=>nativeHint(k,env)===null||!!nativeHint(k,env))
  const chosen=p??(seen.length===1?seen[0]:null)
- const reason=seen.length>1||seen.some(k=>k!==chosen)?'平台信号冲突':
-  chosen!=='codex'?'缺可信原生身份和工作区证明':
-  !env.ORCA_AGENT_SESSION_ID||!env.CODEX_THREAD_ID?'缺当前会话或主线程':''
+ const reason=seen.length>1||seen.some(k=>k!==chosen||nativeHint(k,env)===null)?'平台信号冲突，请返回发起会话':
+  !env.ORCA_AGENT_SESSION_ID?'请在本机 Orca 的当前工具对话中运行，不能用候选编号建立绑定':''
  return {platform:chosen,reason}
+}
+export function detect(p){
+ const hint=platformHint(p)
+ if(hint.reason)return hint
+ if(!nativeHint(hint.platform,process.env)){
+  const {agent}=currentPlace(),tool=agent==='opencode2'?'opencode':agent
+  return {platform:tool,reason:p&&p!==tool?'所选平台与当前工具冲突':'请由当前工具在原生会话中启动命令，缺少可核对的原生号'}
+ }
+ return hint
 }
 
 // Called by the installed host adapter only. Never deserialize a principal from a request or package.
@@ -79,18 +88,27 @@ export function verifiedScope(observe){
  return {scope,recheck}
 }
 
-export async function codexAdapter(options){
- const {localMembership}=await import('../memory/local-lessons.mjs')
+export async function platformAdapter(platform,options){
+ ensure(platforms.includes(platform),'当前工具待核')
  const root=fileURLToPath(new URL('../../../..',import.meta.url))
  const installed=path.basename(root)==='AI管家'&&
   path.basename(fileURLToPath(new URL('../../..',import.meta.url)))==='Skill'
  const manager=options.manager??(installed?path.resolve(root):null)
  ensure(!!options.workspace===!!options.manager&&manager,'需明确宿主工作区存放根与管家根')
- const roots=pair(options.workspace??path.join(path.dirname(root),'codex'),manager)
  ensure(!installed||same(root,manager),'现装入口不能改用其他管家根')
+ const workspace=options.workspace??path.join(path.dirname(manager),platform)
+ ensure([workspace,manager].every(p=>path.isAbsolute(p)&&path.normalize(p)===p)&&
+  path.basename(manager)==='AI管家'&&path.basename(workspace)===platform&&
+  same(path.dirname(workspace),path.dirname(manager)),'工具、工作区存放根与管家根不一致')
+ const codex=platform==='codex'
+ const roots=codex?pair(workspace,manager):null
+ const local=codex?await import('../memory/local-lessons.mjs'):null
  return ()=>{
-  const who=current(roots),a=who.actor
-  const member=localMembership(roots,who)
+  const hint=platformHint(platform)
+  ensure(!hint.reason&&nativeHint(platform,process.env),'当前工具或原生会话变化')
+  const who=codex?current(roots):currentNative(platform,workspace),a=who.actor
+  const member=codex?local.localMembership(roots,who):
+   {groups:[],version:digest(['binding-only',platform,a.proof,who.key,directory(manager)])}
   let target=manager
   if(options.sandbox){
    const base=options.sandbox
@@ -99,12 +117,14 @@ export async function codexAdapter(options){
    directory(base)
    target=path.join(base,'AI管家')
   }
-  return {platform:'codex',project:a.project,instance:a.owner,session:who.id,thread:who.key,workspace:options.sandbox?path.join(options.sandbox,'工作区'):a.dir,
+  return {platform,project:a.project,instance:a.owner,session:who.id,thread:who.key,workspace:options.sandbox?path.join(options.sandbox,'工作区'):a.dir,
    manager:target,grant:member.version,groups:member.groups,sandbox:!!options.sandbox}
  }
 }
+export const codexAdapter=options=>platformAdapter('codex',options)
 export function describe(scope){
  return {platform:scope.platform,sandbox:scope.sandbox,identity:'verified',version:scope.version,owner:scope.owner,
+  ...(scope.platform==='codex'?{}:{access:false,bindingOnly:true}),
   initialized:anchor(scope).present,workspace:scope.workspace,manager:scope.manager,
   paths:Object.fromEntries(['personal','shared','dispatch','records','tasks','backup'].map(k=>[k,path.relative(scope.manager,scope[k]).split(path.sep).join('/')])),
   groups:scope.groups.map(g=>g.id),createdSessions:0,permissionsGranted:false,scheduled:false}

@@ -7,7 +7,14 @@ description: "工作区与记忆管家。响应准备迁移、恢复迁移、初
 
 ## 当前平台优先
 
-先用 `node --no-warnings scripts/keeper.mjs platform status` 核对当前身份和已核两根。独立副本按[本机平台隔离](references/本机平台隔离.md)明确 `--workspace` 与 `--manager`。不使用目录名、同名对话、模型或包内标记代替授权。待接入时不读取其他端，不初始化或回填。只为当前已核项目和会话预演 `platform init`。按原件查 `platform read`，用 `platform tasks` 核对本期本端证据。`platform backup`、`verify`、`restore`、`undo` 依手册逐项核文件、实际根和回退范围。公共任务一次占位，专属任务与个人、组内、派单和归档分域，外部资料须按件授权。
+在当前工具的原项目对话里，保持当前工作目录，把 `$k` 设为已启用 Skill 的 `scripts/keeper.mjs` 绝对路径，运行 `node --no-warnings $k platform status`。先核对 `platform`、`identity`、`workspace` 和 `manager`，向用户说明选中哪个项目、依据和差异。不要根据模型、目录名、环境变量或通用 Orca 号猜身份。身份待核、工具或根不符时停在 `status`，说明 `reason`，请本人从原会话核对，不手填会话号。
+
+只有 `identity=verified` 且工具、工作区与管家根相符，才用同一入口运行 `platform init` 无写预演。首建只列本人 `binding.json`，已存在则复用。经授权才用本次 `--apply --expect <token>` 落盘，随后从原会话重读。预演和绑定均不授予个人记忆、外置规则、组内共享、派单或任务权限。
+
+- 已登记的 Codex 可按原权限用 `platform read --item C01` 读取本人规则，`M02` 读取本人记忆。外置规则与共享条目还须核对应组权及当前来源。
+- Antigravity 和 OpenCode 仅支持上述本人绑定，`bindingOnly=true`、`access=false`。Antigravity 已核本人识别及无写预演，OpenCode 仅有隔离验证。两者均不能借用 Codex 的读取、任务或离线初始化入口。
+
+独立副本按[本机平台隔离](references/本机平台隔离.md)明确 `--workspace` 与 `--manager`。已登记的 Codex 仍按原件查 `platform read`，用 `platform tasks` 核对本期本端证据。`platform backup`、`verify`、`restore`、`undo` 依手册逐项核文件、实际根和回退范围。公共任务一次占位，专属任务与个人、组内、派单和归档分域，外部资料须按件授权。
 
 以下旧版六项目流程仅适用于已核 Codex 或明确指定的离线文件准备。
 
@@ -20,8 +27,6 @@ description: "工作区与记忆管家。响应准备迁移、恢复迁移、初
 - 先运行 `keeper.mjs verify --file`，再用 `recover --file` 对照同一目录、解压件或资料 ZIP。非标准位置只纳入获准根，按[统一恢复](references/统一恢复.md)提供 `--include` 与 `--plan`。先列明确项、待核项、原件和变更。用户核准后才按对应 token 应用。空白初始化另走 `init --blank`。
 - 共享整理先按节核完整上下文，用 `scripts/group-source.mjs` 的 `sourceProof` 关联 `--analysis`。一次歧义保全整节。调度按原单把 `analysis` 关联 `coordinate` 的二版需求与原回执。程序重核身份、权限、清单、路径、版本和内容，去重、写入、读回及失败保全。分析不能授予权限或替代验收。
 - 无法交互时继续已明确获准且无依赖的项目。含混项保留来源、说明缺口，不强合、不猜名、不重发。分列文件、身份、访问范围、原生动作、任务和验收。返回实值、异常、恢复位置与最小接续条件，禁止向外部服务传递私料。
-
-OpenCode 与 Antigravity 的真实身份和根尚待接入。共用 Skill 不继承 Codex 的会话、权限或任务状态。仅用 `platform status` 查看缺口，禁止探测其他端。
 
 响应“准备迁移”“初始化项目与工作区”“恢复迁移”时，先列**项目 → 工作区 → 对话**，并展示选根依据、项目存放目录、AI管家各位置与冲突。先读[中文手册](README.md)。用 node --no-warnings scripts/keeper.mjs paths 预演当前对话的所属环境。核本人会话、工作区、项目、本机设置和主工作区绑定。缺证展示候选并暂停。无宿主终端明确准备旧 Codex 文件才使用 `--offline-codex --parent`，不能代替本人身份。不得凭命令目录、程序所在位置或其他环境配置接续。
 

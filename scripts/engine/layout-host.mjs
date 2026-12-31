@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import {hostResult,sessionId} from './host-response.mjs'
+import {hostResult,sessionId,currentPlace} from './host-response.mjs'
 import {sha,same,checked,ensure} from './roots.mjs'
 
 const text=x=>typeof x==='string'&&x.trim()===x&&!!x
@@ -8,6 +8,15 @@ const unique=(list,reason)=>{ensure(list.length===1,reason);return list[0]}
 export function worktree(allowedWorkspace){
  const id=sessionId(process.env.ORCA_AGENT_SESSION_ID)
  const [p]=hostResult('agent','show','orca_session_id:'+id).places
+ return locate(id,p,'codex',allowedWorkspace)
+}
+export function toolWorktree(platform,allowedWorkspace){
+ const p=currentPlace()
+ ensure(['opencode','antigravity'].includes(platform)&&allowedWorkspace&&
+  (p.agent===platform||platform==='opencode'&&p.agent==='opencode2'),'工具或根待核')
+ return {...locate(sessionId(p.orcaSessionId),p,p.agent,allowedWorkspace),provider:p.agent}
+}
+function locate(id,p,tool,allowedWorkspace){
  const list=hostResult('worktree','list')
  const w=unique(list.worktrees.filter(t=>t.id===p.worktreeId),'会话工作区缺失或重复')
  const projects=hostResult('project','list').projects
@@ -30,7 +39,8 @@ export function worktree(allowedWorkspace){
   if(tree){
    // Bound the native paths lexically before the first filesystem probe.
    if(allowedWorkspace)ensure(t===main&&path.isAbsolute(t.path)&&path.normalize(t.path)===t.path&&
-    same(allowedWorkspace,path.dirname(t.path))&&['综合','开发','质检','测试','杂活','调度'].includes(main.displayName),
+    same(allowedWorkspace,path.dirname(t.path))&&
+    (tool!=='codex'||['综合','开发','质检','测试','杂活','调度'].includes(main.displayName)),
     '当前工作区不在明示的项目根')
    for(const dir of [t.path,main.path])ensure(fs.statSync(checked(dir)).isDirectory()&&
     list.worktrees.filter(x=>same(x.path,dir)).length===1,'当前工作区位置不唯一，候选 '+dir)
@@ -38,7 +48,7 @@ export function worktree(allowedWorkspace){
   return {dir:main.path,name:main.displayName,project:project.id,setup:setup.id,root:main.id,instance:main.instanceId,
    workspaces:siblings.filter(x=>x.isArchived===false).map(x=>({id:x.id,instance:x.instanceId,name:x.displayName,path:x.path,main:x.isMainWorktree})).sort((a,b)=>a.id.localeCompare(b.id))}
  }
- ensure(p.kind==='chat'&&p.agent==='codex'&&p.hostId==='local'&&
+ ensure(p.kind==='chat'&&p.agent===tool&&p.hostId==='local'&&
   (!p.projectId||p.projectId===w.projectId)&&(!p.instanceId||p.instanceId===w.instanceId)&&
   (!p.cwd||same(p.cwd,w.path)),'当前对话与工作区冲突')
  const main=one(w,true)

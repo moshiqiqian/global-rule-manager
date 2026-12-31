@@ -150,7 +150,7 @@ if(entry&&insideRoot(here,entry)){
  const keeper=name==='keeper.mjs',cmd=keeper?process.argv[2]:name
  try{
   if(keeper&&cmd==='platform')useEnvironment({verify:true})
-  else if(process.env.OPENCODE_SESSION_ID||process.env.ANTIGRAVITY_SESSION_ID||
+  else if(process.env.OPENCODE_SESSION_ID||process.env.ANTIGRAVITY_SESSION_ID||process.env.ANTIGRAVITY_CONVERSATION_ID||
    process.argv.slice(2).some((x,i,a)=>/^--platform=(opencode|antigravity)$/i.test(x)||
     x==='--platform'&&/^(opencode|antigravity)$/i.test(a[i+1]))||
    (keeper&&process.argv.slice(3).some(x=>/^--platform(?:=|$)/.test(x))))

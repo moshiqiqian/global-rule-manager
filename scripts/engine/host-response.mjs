@@ -36,9 +36,15 @@ export function repositoryPage(repoId){
  check(text(repoId)&&!/[\s:]/.test(repoId),'仓库标识无效')
  return request(true,['worktree','list','--repo','id:'+repoId])
 }
-function request(scoped,args){
+// Only the platform entry can use the current host tool. Existing callers still require Codex.
+export function currentPlace(){
+ const id=sessionId(process.env.ORCA_AGENT_SESSION_ID)
+ return request(false,['agent','show','orca_session_id:'+id],true).places[0]
+}
+function request(scoped,args,current=false){
  const raw=execFileSync('orca',[...args,'--json'],{encoding:'utf8',maxBuffer:32e6})
  const envelope=JSON.parse(raw)
+ if(current)check(envelope?.ok===true,'当前工具来源未确认')
  check(object(envelope)&&Object.hasOwn(envelope,'result')&&Object.entries(envelope).every(([k,v])=>
   k==='result'||(['ok','success'].includes(k)&&v===true)||metadata(args,k,v)),'宿主响应未确认')
  const data=envelope.result
@@ -54,7 +60,7 @@ function request(scoped,args){
  }
  if(domain==='worktree'&&action==='list')return worktreeList(data)
  if(domain==='agent'&&action==='list')return agentResult(data)
- if(domain==='agent'&&action==='show')return agentResult(data,sessionId(args[2]))
+ if(domain==='agent'&&action==='show')return agentResult(data,sessionId(args[2]),current)
  return data
 }
 
@@ -63,7 +69,7 @@ export function sessionId(value){
  check(text(value)&&/^(?:orca_session_id:)?[A-Za-z0-9_-]+$/.test(value),'会话编号缺失或格式不明')
  return value.replace(/^orca_session_id:/,'')
 }
-function agentResult(data,target){
+function agentResult(data,target,current=false){
  const show=target!==undefined,field=show?'places':'agents',rows=data[field]
  check(Array.isArray(rows),'会话结果缺少列表')
  const page=localPage(data,field)
@@ -85,12 +91,19 @@ function agentResult(data,target){
    (!Object.hasOwn(row,'worktree_id')||row.worktree_id===row.worktreeId),'会话身份字段冲突')
   check(['isArchived','is_archived','archived','deleted','isDeleted','is_deleted'].every(k=>!Object.hasOwn(row,k)||row[k]===false),'会话状态待核')
   if(show){
-   check(['provider','platform','agent'].every(k=>!Object.hasOwn(row,k)||row[k]==='codex')&&
+   const expected=current?row.agent:'codex'
+   if(current)check(envelopePlace(data,row,expected,target),'当前工具与会话归属待核')
+   check(['provider','platform','agent'].every(k=>!Object.hasOwn(row,k)||row[k]===expected)&&
     sessionId(target)===id&&(!Object.hasOwn(row,'kind')||row.kind==='chat')&&
     (!Object.hasOwn(row,'title')||text(row.title)),'会话位置与请求不符')
   }else check(['chat','terminal'].includes(row.kind)&&text(row.title),'会话清单类型或标题缺证')
  }
  return data
+}
+
+function envelopePlace(data,row,tool,id){
+ return ['codex','opencode','opencode2','antigravity'].includes(tool)&&data.kind==='chat'&&
+  sessionId(data.orcaSessionId)===id&&row.kind==='chat'&&row.hostId==='local'
 }
 
 // 存档是已取出的清单，不能借其绕过和当前宿主相同的完整性检查。
