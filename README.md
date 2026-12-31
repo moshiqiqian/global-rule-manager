@@ -135,6 +135,8 @@ node --no-warnings scripts/transfer/install.mjs --rollback "$old" "$now"
 
 ## 调度与查重
 
+开发原单开工时查阅[监工规则](references/监工规则.md)。新项目的 `AGENTS.md` 指向同一份文件。
+
 “找开发下负责记忆的专项，未核身份不要发消息。”在本机已建好受管名册时可查以下入口。`find` 的两个位置参数是主管与任务词。旧格式或证据不全时保持待核。
 
 ```powershell
