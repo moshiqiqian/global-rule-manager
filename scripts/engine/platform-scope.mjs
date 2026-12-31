@@ -126,9 +126,10 @@ export async function platformAdapter(platform,options,action){
   }
   const proof={platform,project:a.project,instance:a.owner,session:who.id,thread:who.key,workspace:options.sandbox?path.join(options.sandbox,'工作区'):a.dir,
    manager:target,grant:member.version,groups:member.groups,sandbox:!!options.sandbox}
-  if(action==='find'&&!codex){
-   proof.principal=Object.freeze({provider:a.provider,name:a.name,root:a.root,project:a.project,
-    instance:a.instance,dir:a.dir,id:who.id,key:sha(a.provider+'\0'+nativeHint(platform,process.env)).slice(0,20)})
+  if(action==='find'){
+   proof.principal=Object.freeze({provider:a.provider??platform,name:a.name,root:a.root,project:a.project,
+    instance:a.instance,dir:a.dir,id:who.id,key:codex?who.key:sha(a.provider+'\0'+nativeHint(platform,process.env)).slice(0,20),
+    ...(codex?{manager:member.groups.some(g=>g.id==='coordination'&&g.owner===who.key)}:{})})
    proof.grant=digest([proof.grant,proof.principal])
   }
   if(options.native){
@@ -139,7 +140,7 @@ export async function platformAdapter(platform,options,action){
   if(!roles)return proof
   const scope=bindScope(proof)
   if(!anchor(scope).present)return {...proof,groupReason:'缺本端本人及项目实例绑定'}
-  const access=roles.membership(scope,who,nativeHint(platform,process.env))
+  const access=roles.membership(scope,who,nativeHint(platform,process.env),options.native?'native':'groups')
   if(options.native)proof.principal=Object.freeze({...proof.principal,
    manager:access.groups.some(g=>g.id==='coordination'&&g.role==='owner')})
   return {...proof,groups:access.groups,groupReason:access.reason,grant:digest([proof.grant,access])}

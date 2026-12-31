@@ -105,6 +105,14 @@ require('node:module').syncBuiltinESMExports()
  }
  return {run,manager,cwd,root,record,native,db}
 }
+// Existing synthetic approvals travel with the issuer's exact source pin.
+function grant(put,provider,master,pin,row,access){
+ const source='fixture-approval'
+ const data={schema:1,...master,access,source,active:true,approved:true,
+  projectId:row.projectId,workspace:row.workspace,instanceId:row.instanceId}
+ put('global/management/'+provider+'.json',data)
+ pin.management={source,active:true,approved:true,sha256:sha(JSON.stringify(data))}
+}
 function twoRoles(t,project,role='开发'){
  const {run,manager,cwd,root,record,db}=fixture(t,tool,project)
  const workspace=project==='综合'?'folder::'+cwd:'workspace'
@@ -138,7 +146,7 @@ function twoRoles(t,project,role='开发'){
  const pins=rows.map(r=>({key:r.key,platform:tool,scope:'general',day:'2026-01-01',
   ...(r===parent?{label:'综合'}:{label:'其他',project:role})}))
  function write(){
-  put('global/management.json',master)
+  grant(put,tool,master,pins[0],parent,['find','register','groups'])
   put('global/managed-sessions.json',{entries:pins})
   put('global/retired-sessions.json',{items:[]})
   put('state/client-roster.json',{entries:rows.map(r=>({key:r.key,identity:key('orca',tool,r.id)}))})
@@ -520,13 +528,14 @@ test('原生六岗只核本端精确位置，既有职责与授权分判，丢�
   fs.mkdirSync(path.dirname(file),{recursive:true})
   fs.writeFileSync(file,JSON.stringify({schema:1,...obj}))
  }
- put('global/managed-sessions.json',{entries:[{platform:tool,key,day:'2026-01-01',label:'综合',scope:'general'}]})
- put('global/management.json',{key,platform:tool,access:'all-sessions'})
+ const pin={platform:tool,key,day:'2026-01-01',label:'综合',scope:'general'}
+ grant(put,tool,{key,platform:tool},pin,{projectId:'repo:folder',workspace,instanceId:'one'},['native'])
+ put('global/managed-sessions.json',{entries:[pin]})
  put('global/retired-sessions.json',{items:[]})
  put('global/session-groups.json',{groups:[{id:'coordination',owner:key,members:[]}]})
  put('state/client-roster.json',{entries:[{key,identity:sha('orca\0'+tool+'\0'+host).slice(0,20)}]})
  put('management/从对话派单表.json',{rows:[{platform:tool,key,id:host,project:'综合',projectId:'repo:folder',
-  path:cwd,workspace,name:'综合',address:'orca_session_id:'+host,active:true,verified:true}]})
+  path:cwd,workspace,instanceId:'one',name:'综合',address:'orca_session_id:'+host,active:true,verified:true}]})
  const plan=run(args,env)
  assert.equal(plan.managed,true)
  const result=run([...args,'--apply','--expect',plan.token],env)
@@ -642,7 +651,7 @@ test('读正文前拒错根，合法根只打开本人及公共原件，未授�
 })
 
 for(const platform of [tool,'opencode'])test(platform+' 本端职责逐项读取，撤权和换实例不触访目标',t=>{
- const {run,manager,cwd,record}=fixture(t,platform,'综合')
+ const {run,manager,cwd,record,db}=fixture(t,platform,'综合')
  const workspace='folder::'+cwd
  record(raw,workspace)
  const plan=run(['init'])
@@ -660,8 +669,12 @@ for(const platform of [tool,'opencode'])test(platform+' 本端职责逐项读取
  const rows=[who(key,host),who(owner,'lead-host')]
  const pin=key=>({key,day:'2026-01-01',label:'综合',scope:'general',platform})
  const group={id:'coordination',owner,members:[key]}
- put('global/managed-sessions.json',{entries:[pin(key),pin(owner)]})
- put('global/management.json',{key:owner,platform,access:'all-sessions'})
+ const lead=pin(owner)
+ grant(put,platform,{key:owner,platform},lead,rows[1],['groups'])
+ put('global/managed-sessions.json',{entries:[pin(key),lead]})
+ db.prepare('INSERT INTO agent_session_records VALUES (?,?)').run('lead-host',JSON.stringify({
+  schemaVersion:2,sessionId:'lead-host',provider:platform,location:{executionHostId:'local',workspaceId:workspace},
+  providerHandleChain:[{handle:{transport:'acp',agent:platform,nativeId:'lead'}}]}))
  put('global/retired-sessions.json',{items:[]})
  put('global/session-groups.json',{groups:[group]})
  put('state/client-roster.json',{entries:rows.map(r=>({key:r.key,identity:code('orca',platform,r.id)}))})

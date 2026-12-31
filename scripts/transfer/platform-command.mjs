@@ -58,7 +58,8 @@ export async function platformCommand([action='status',...args]){
  if(hint.reason)return pending(hint.reason)
  const personnel=options[action].includes('role')
  ensure(hint.platform==='codex'||personnel||['status','init','read','coordinate'].includes(action),'本工具未接入任务、归档或迁移权限')
- if(personnel)ensure(!o.sandbox&&hint.platform!=='codex','请在本端原对话核查，Codex 沿用原有名册入口')
+ if(personnel)ensure(!o.sandbox&&(hint.platform!=='codex'||action==='find'&&o.summary&&!o.handoff&&!o.reply&&!o.expect),
+  '请在本端原对话核查，Codex 仅支持 platform find --role 岗位 --summary，派单沿用原入口')
  try{ctx=verifiedScope(await platformAdapter(hint.platform,o,personnel?'find':action))}
  catch(error){
   const reason=['当前宿主登记不符','当前原生句柄工具待核','原生号字段缺失','当前原生会话不符','宿主目录冲突','需明确宿主工作区存放根与管家根',

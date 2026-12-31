@@ -20,6 +20,14 @@ description: "工作区与记忆管家。响应准备迁移、恢复迁移、初
 
 Antigravity 或 OpenCode 的综合本人在原项目用 `platform find --role 开发 --summary` 查本端独立主岗。只在需要核对已留的原交代与回件时，两项一起追加 `--handoff <原消息号> --reply <原回件号>`。仅凭当期受管轨迹的直接配对核实，不能凭线程、受理或回信认定通过。`candidate` 是位置候选，`reusable` 只表示可沿用原号。仅 `dispatchable=true` 时按相同参数去掉 `--summary` 并加 `--expect <完整 version>` 复核后在本机取地址。仅在原授权内用原生交接，已办不重发。查询不发送、不登记、不代签。按组读取另核本人显式组权。
 
+综合本人可用 `platform find --role 开发 --summary` 在当前工具只读查岗。`managerSelf` 表示当前管理人核符，`roleMatched` 表示目标主岗、实例、直属和原号核符。Codex 只开放此摘要，正式资格与取址沿用原 `find`。各端的培训和组权另核。
+
+管理依据相对于全局规则管理。Codex 仍用 `global/management.json`。其余按宿主实回的 `antigravity`、`opencode` 或 `opencode2` 分别取 `global/management/<工具>.json`，不互借。只有授权维护人核准真实来源后才可维护，不由初始化或查询生成。
+
+- 授权原件为单个 JSON 对象，`schema=1`，`active` 和 `approved` 都为真。`platform, key, projectId, workspace, instanceId` 分别对应实际工具、受管键、综合项目、主工作区及当前实例。`source` 是可追溯的核准来源编号，限 1 至 128 位英文字母、数字、点、短横线和下划线。
+- `access` 只列核准的用途，数组不得重复。`find` 用于查岗与培训查询，`register` 用于登记已有任命、交代和回执，`groups` 用于核组权，`native` 用于原生初始化管理判断。各项仍需相应原始依据。可选 `effectiveAt`、`expiresAt` 用毫秒精度 UTC 时间，末尾为 Z，起点含、终点不含。
+- 由有权维护人在 `global/managed-sessions.json` 的本工具唯一在用综合管理人条目上独立核准 `management`。其中 `active`、`approved` 均为真，`source` 一致，`sha256` 为上述原件完整字节的小写 SHA256。另核客户端、现行派单原表、宿主原生号、项目和实例。单放文件无效。任一侧撤销用 `active=false` 或 `revoked=true`。授权未生效、到期、缺证、冲突或多解时对应项待核，不回落其他工具。
+
 本端综合本人可用 `platform roster --role 开发` 预演登记已核直属，用 `platform training --role 开发` 查当期版本及状态。仅在原授权已覆盖该工具且受管、客户端和正式派单原表齐备时，才可在本端派单目录首次追加关联记录。三个原表均不新建、不改写。授权方核在用综合管理权，名册维护人核双方的本工具受管项、客户端和直属任命，直属核原交代与验收。任一缺证按 `missing` 补原依据，不能借其他工具的登记。
 
 已有交代用 `platform brief --role 开发 --handoff <原消息号> --file <原交代绝对路径>` 核 UTF-8 原件，只记号和摘要。用 `platform evidence --role 开发 --file <原回执绝对路径>` 核送达、本人直接复述和直属验收。文件限当前综合项目内。登记、交代和回执先预演，仅经有权直属核原件后，按同一参数追加 `--apply --expect <当次 token>`。程序核字段关联，不鉴定外部原件真伪，不发信、不代签。原生收件箱中的线程、标题或受理均不证明直接回复。

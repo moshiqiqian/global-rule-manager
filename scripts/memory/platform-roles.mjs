@@ -17,10 +17,41 @@ const exists=file=>!!fs.lstatSync(file,{throwIfNoEntry:false})
 
 export const reportsTo=(p,h)=>p.managerKey===h.key&&p.managerId===h.id&&p.managerWorkspace===h.workspace&&
  p.manager===h.project+'/'+h.name
-export function management(s,provider){
- const manager=read(under(s.center,'global/management.json'))
- check(active(manager)&&manager.schema===1&&manager.platform===provider&&manager.access==='all-sessions'&&keyOK(manager.key))
- return manager
+// The issuer pins the exact approved grant in the controlled roster. Neither
+// the policy file by itself nor a role name is a source of authority.
+export function management(s,a,use,reg){
+ const provider=a.provider
+ if(provider==='codex'){
+  const manager=read(under(s.center,'global/management.json'))
+  check(s.platform==='codex'&&use==='find'&&a.manager&&active(manager)&&manager.schema===1&&
+   manager.platform===provider&&manager.access==='all-sessions'&&keyOK(manager.key)&&manager.key===a.key)
+  return {manager,reg:roleRegistry(s,a)}
+ }
+ check(['antigravity','opencode','opencode2'].includes(provider)&&s.platform===(provider==='opencode2'?'opencode':provider))
+ const bytes=load(under(s.center,'global/management/'+provider+'.json'))
+ const manager=JSON.parse(decode(bytes))
+ const {source,key,access,projectId,workspace,instanceId}=manager
+ const instant=t=>typeof t==='string'&&Number.isFinite(Date.parse(t))&&new Date(t).toISOString()===t
+ const now=Date.now()
+ check(manager.schema===1&&active(manager)&&manager.active===true&&manager.approved===true&&
+  manager.platform===provider&&keyOK(key)&&typeof source==='string'&&/^[\w.-]{1,128}$/.test(source)&&
+  (!['find','register'].includes(use)||key===a.key)&&
+  Array.isArray(access)&&access.includes(use)&&new Set(access).size===access.length&&
+  access.every(k=>['find','register','groups','native'].includes(k))&&
+  (manager.effectiveAt===undefined||instant(manager.effectiveAt)&&Date.parse(manager.effectiveAt)<=now)&&
+  (manager.expiresAt===undefined||instant(manager.expiresAt)&&now<Date.parse(manager.expiresAt)))
+ reg??=roleRegistry(s,a)
+ const pin=unique(reg.managed.entries,p=>p.platform===provider&&active(p)&&active(p.management)&&p.management.active===true)
+ check(pin&&pin.key===key&&pin.label==='综合'&&pin.scope==='general'&&pin.management.approved===true&&
+  pin.management.source===source&&pin.management.sha256===sha(bytes))
+ const master=reg.subject(key),r=master.row
+ const p=a.name==='综合'?a:a.primary('综合')
+ check(r.project==='综合'&&r.path===p.dir&&r.projectId===projectId&&projectId===p.project&&
+  r.workspace===workspace&&workspace===p.root&&instanceId===p.instance&&
+  (r.instanceId??r.instance)===instanceId&&(r.instance===undefined||r.instance===instanceId))
+ const live=unique(registered({id:workspace,project:projectId,instance:instanceId},provider),x=>x.id===r.id)
+ check(live?.native&&live.key===key)
+ return {manager,master,reg}
 }
 export function roleRegistry(s,a){
  const provider=a.provider
@@ -36,7 +67,8 @@ export function roleRegistry(s,a){
    /^\d{4}-\d\d-\d\d$/.test(pin.day)&&new Date(pin.day).toISOString().slice(0,10)===pin.day&&
    (pin.label==='其他'||pin.project===undefined)&&
    !managed.missing?.some(p=>p.key===k)&&!retired.items.some(p=>p.key===k)&&
-   active(row)&&!row.legacyUnverified&&row.active===true&&row.verified===true&&row.platform===provider&&
+   active(row)&&!row.legacyUnverified&&row.active===true&&row.verified===true&&
+   (row.platform===provider||provider==='codex'&&row.platform===undefined)&&
    typeof row.id==='string'&&row.id.trim()&&row.address==='orca_session_id:'+row.id&&
    unique(rows,p=>p.id===row.id||p.address===row.address)&&row.workspace&&row.projectId&&row.path&&
    typeof row.name==='string'&&row.name.trim()&&!/历史|已解散|子代理/.test(row.name)&&
@@ -52,17 +84,19 @@ export function roleRegistry(s,a){
  return {subject,rows,managed,schema}
 }
 
-export function membership(s,{actor:a,id,key:native},signal){
+export function membership(s,{actor:a,id,key:native},signal,use='groups'){
  const provider=a.provider
  const key=sha(provider+'\0'+signal).slice(0,20)
  const get=f=>read(under(s.center,f))
  let reason='缺本端受管登记、客户端或有效派单'
  try{
   check(!a.child&&digest([provider,signal])===native)
-  const {subject,managed}=roleRegistry(s,a)
+  const reg=roleRegistry(s,a),{subject,managed}=reg
   const me=subject(key),r=me.row
   reason='本端派单与本人、项目或工作区实例不符'
   check(r.id===id&&r.project===a.name)
+  reason='缺本端唯一在用管理人、授权原件或适用范围'
+  const {manager,master}=management(s,a,use,reg)
   reason='缺本端显式组成员和在用负责人依据'
   const cfg=get('global/session-groups.json')
   check(cfg.schema===1&&Array.isArray(cfg.groups))
@@ -84,13 +118,8 @@ export function membership(s,{actor:a,id,key:native},signal){
     const independent=['development','testing'].includes(g.id)&&head.pin.label==='其他'
     check(head.pin.scope===me.pin.scope&&(independent||head.pin.label===(g.id==='quote'?'报价':'综合'))&&
      (g.scope===undefined||g.scope===me.pin.scope))
-    const evidence=[me,g,head]
+    const evidence=[me,g,head,manager,master]
     if(g.id!=='quote'){
-     reason='缺本端在用管理授权和唯一负责人'
-     const manager=management(s,provider)
-     const master=subject(manager.key)
-     check(master.pin.label==='综合')
-     evidence.push(manager,master)
      if(g.id==='coordination')check(manager.key===g.owner&&me.pin.label==='综合')
      else{
       const projects=g.id==='development'?['开发','质检']:['测试']

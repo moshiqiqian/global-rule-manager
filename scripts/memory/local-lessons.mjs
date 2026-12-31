@@ -26,13 +26,22 @@ function membership(roots,self,reg){
  const retired=read(file('global/retired-sessions.json'))
  ensure(cfg.schema===1&&Array.isArray(cfg.groups)&&retired.schema===1&&Array.isArray(retired.items)&&
   retired.items.every(x=>keyOK(x?.key))&&new Set(retired.items.map(x=>x.key)).size===retired.items.length&&
-  manager.schema===1&&manager.platform==='codex'&&manager.access==='all-sessions'&&keyOK(manager.key),
+  manager.schema===1&&manager.platform==='codex'&&manager.access==='all-sessions'&&keyOK(manager.key)&&
+  !manager.revoked&&!manager.retired&&manager.active!==false&&manager.enabled!==false,
  '组或停用登记缺证')
- const teams=cfg.groups.filter(g=>['development','testing','coordination'].includes(g.id))
+ // Exclude another tool only when its unique registered owner corroborates
+ // that tool. Keep ambiguous rows in the collision checks.
+ const foreign=(key,platform)=>{
+  const p=unique(reg.managed.entries,x=>x.key===key)
+  return ['antigravity','opencode','opencode2'].includes(p?.platform)&&
+   (platform===undefined||platform===p.platform)
+ }
+ const local=cfg.groups.filter(g=>!foreign(g.owner,g.platform))
+ const teams=local.filter(g=>['development','testing','coordination'].includes(g.id))
  for(const g of teams){
   ensure(keyOK(g.owner)&&Array.isArray(g.members)&&g.members.every(keyOK)&&
    new Set([g.owner,...g.members]).size===g.members.length+1&&
-   unique(cfg.groups,a=>a.id===g.id||a.owner===g.owner),'组登记重复或冲突')
+   (!g.platform||g.platform==='codex')&&unique(local,a=>a.id===g.id||a.owner===g.owner),'组登记重复或冲突')
  }
  const coord=teams.find(g=>g.id==='coordination')
  const trees=self.actor.localRows
@@ -53,7 +62,7 @@ function membership(roots,self,reg){
    row=identify(reg,key,assigned[0].id)
    if(row.path!==dir||row.workspace!==root.id||row.projectId!==root.projectId||
     assigned.length!==1||row.project!==project||row.previousProject||
-    !unique(reg.rows,r=>r.project===project&&r.name===row.name&&r.active===true))rejected()
+    !unique(reg.rows,r=>r.project===project&&r.name===row.name&&r.active===true&&!foreign(r.key,r.platform)))rejected()
   }else if(project!=='综合'||coord?.owner!==manager.key||
     (key!==manager.key&&!coord.members.includes(key)))rejected()
   return {pin,key,row,project,link,root}
