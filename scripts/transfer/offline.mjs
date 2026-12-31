@@ -15,6 +15,7 @@ import {inspect,capture,projectNames} from './portable.mjs'
 import {pack,unpack} from './offline-zip.mjs'
 import {planFiles,publish,state} from './offline-io.mjs'
 import {recoveryInput,verifyMaterials} from './recovery-input.mjs'
+import {sourceOptions,materialSource} from './material-scope.mjs'
 import {materialCoverage,planMaterials} from './recovery-plan.mjs'
 import {association,approvedRead,reviewItem} from './recovery-access.mjs'
 import {remember,undo} from './recovery-undo.mjs'
@@ -214,24 +215,6 @@ export function offlineContext(){
  active(roots,record.source,key)
  return {files,history,manager:target.manager,groups:[],common:[],rights:false}
 }
-function options(command,args){
- const paths='parent root center history output backup-output skill tasks external'
- const allowed=({
-  prepare:'output from include', 'local-backup':'',verify:'file include',paths:paths+' rollback apply expect',
-  init:paths+' blank file map apply expect include plan associate',recover:paths+' file map apply expect include plan associate undo',
-  'offline-revoke':'source target confirmed'
- })[command].split(' ')
- const seen=new Set()
- for(let i=0;i<args.length;i++){
-  if(command==='verify'&&args.length===1&&!args[i].startsWith('--'))break
-  const k=args[i].slice(2)
-  ensure(args[i].startsWith('--')&&allowed.includes(k)&&!seen.has(k),'未知或重复参数')
-  seen.add(k)
-  if(!['blank','rollback','apply','confirmed'].includes(k))ensure(args[++i]&&!args[i].startsWith('--'),'参数缺少值')
- }
- ensure(!seen.has('rollback')||!paths.split(' ').some(k=>seen.has(k)),'回退不接受路径覆盖')
- ensure(seen.has('apply')===seen.has('expect'),'应用须同时指定预演摘要')
-}
 function coverage(s){
  if(s.body.kind==='keeper-files')return materialCoverage(s)
  const {automation:a,missing,skipped}=s.body
@@ -243,16 +226,15 @@ function coverage(s){
   complete:taskComplete&&!missing.length&&!skipped.some(n=>/^(?:sessions|projects|global|advice|tasks)\//.test(n))}
 }
 export function offline(command,opt,args){
- options(command,args)
+ const input=sourceOptions(command,args)
  if(command==='offline-revoke')return revoke(opt,args)
- const input=opt('file')||(command==='verify'?args[0]:null)
  const blank=args.includes('--blank'),apply=args.includes('--apply'),rollback=args.includes('--rollback')
  const overrides={parent:opt('parent'),workspace:opt('root'),center:opt('center'),history:opt('history'),output:opt('output'),
   backup:opt('backup-output'),skill:opt('skill'),tasks:opt('tasks'),external:opt('external'),rollback}
  ensure(!rollback||command==='paths','仅 paths 可回退路径')
  const include=opt('include')
  if(opt('from')){
-  const from=checked(opt('from')),output=checked(overrides.output)
+  const from=checked(materialSource(opt('from'))),output=checked(overrides.output)
   ensure(!insideRoot(from,output)&&!insideRoot(output,from),'制包位置须在本次来源外')
   const data=recoveryInput(from,include),s=data.snapshot
   ensure(data.input==='directory'&&s.body.kind==='keeper-files','只从授权资料目录制包')

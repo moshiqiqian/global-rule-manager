@@ -57,7 +57,7 @@ function estate(t,legacy=false){
   return q
  }
  const init=['init','--blank']
- const old=legacy?null:apply([...init,'--parent',base])
+ const old=legacy?null:apply([...init,'--offline-codex','--parent',base])
  if(old)for(const x of old.projects.slice(0,5))fs.appendFileSync(path.join(x.folder,'AGENTS.md'),'旧资料')
  const digest=(dir=base)=>createHash('sha256').update(JSON.stringify(fs.readdirSync(dir,{recursive:true}).sort().map(n=>{
   const p=path.join(dir,n),s=fs.statSync(p)
@@ -142,7 +142,7 @@ test('同一用户在第二环境显式分设，自选输出重启复用，不�
 test('原机三版配置不能被 B 单项覆盖或完整显式分设改写',t=>{
  const {home,blank,base,run,project,apply,init,digest,old}=estate(t)
  const active=project('machine',old.projects[0].folder),b=project('blank',blank)
- for(const v of ['二','三'])apply(['paths','--parent',base,'--external',path.join(base,'资料'+v)])
+ for(const v of ['二','三'])apply(['paths','--offline-codex','--parent',base,'--external',path.join(base,'资料'+v)])
  const profile=path.join(home,'.codex/keeper-layout')
  const versions=()=>fs.readdirSync(profile).filter(n=>/\.json$/.test(n)).map(n=>fs.readFileSync(path.join(profile,n),'utf8'))
  const before=versions(),saved=digest(),a=run(['paths'],active)
@@ -194,10 +194,11 @@ test('未绑定的脚本从另一目录调用，缺证停办，完整选择不�
  const {home,blank,run,project,apply,init,digest,old}=estate(t)
  const prev=project('machine',old.projects[0].folder),saved=digest()
  assert.match(run(init,null,{cwd:blank,expect:1}),/缺少/)
- const b=apply([...init,'--parent',blank],null,{cwd:blank})
- assert.equal(run([...init,'--parent',blank],null).write.length,0)
+ assert.match(run([...init,'--parent',blank],null,{expect:1}),/不能选择平台/)
+ const b=apply([...init,'--offline-codex','--parent',blank],null,{cwd:blank})
+ assert.equal(run([...init,'--offline-codex','--parent',blank],null).write.length,0)
  assert.deepEqual(run(['paths'],prev).roots,old.roots)
- assert.deepEqual(run(['paths','--parent',blank],null).roots,b.roots)
+ assert.deepEqual(run(['paths','--offline-codex','--parent',blank],null).roots,b.roots)
  assert.equal(digest(),saved)
 })
 

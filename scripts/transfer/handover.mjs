@@ -9,6 +9,7 @@ import {unpack} from './offline-zip.mjs'
 import {materialize} from './offline.mjs'
 import {state,preflight,publish} from './offline-io.mjs'
 import {ledgerInfo,readLedger} from '../automation/ledger.mjs'
+import {materialSource} from './material-scope.mjs'
 
 const product='global-rule-manager'
 const stamp=f=>fs.lstatSync(f,{throwIfNoEntry:false,bigint:true})
@@ -36,6 +37,7 @@ function ledgerStamp(){
  return {id:[s.dev,s.ino,s.birthtimeNs].join(':'),links:Number(s.nlink),hash:sha(readLedger(desktop))}
 }
 export function handover(file,parent){
+ materialSource(file)
  ensure(parent&&path.isAbsolute(parent)&&file&&path.isAbsolute(file),'请提供新总根和已验证的本地备份')
  const actor=current()
  const prev=defaults(home),roots=select(home,{parent}),cfg=configFile(home,roots)

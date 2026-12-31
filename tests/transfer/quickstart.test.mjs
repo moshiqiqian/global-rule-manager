@@ -36,7 +36,7 @@ test('手册首次使用、已建目录、版本与重启、手工资料留存�
  }
  const tool=(...args)=>JSON.parse(run(root,'keeper',args))
  const install=(...args)=>run(root,'transfer/install',args)
- const a=['init','--blank','--parent',parent]
+ const a=['init','--blank','--offline-codex','--parent',parent]
  const plan=tool(...a)
  assert.equal(plan.conflicts.length,0)
  assert.equal(plan.workspaceStatus.length,6)
@@ -95,7 +95,7 @@ test('手册首次使用、已建目录、版本与重启、手工资料留存�
  assert.equal(assistants.retentionLimit,4)
  assert.equal(assistants.enabled,false)
  assert.equal(assistants.examples.length,6)
- assert.deepEqual(JSON.parse(run(link,'keeper',['paths','--parent',parent])).roots,plan.roots)
+ assert.deepEqual(JSON.parse(run(link,'keeper',['paths','--offline-codex','--parent',parent])).roots,plan.roots)
  assert.match(run(link,'keeper',['records'],false),/\S/)
  const bad=path.join(home,'占位.zip')
  fs.writeFileSync(bad,'placeholder')
@@ -109,7 +109,7 @@ test('手册首次使用、已建目录、版本与重启、手工资料留存�
  assert.equal(fs.readdirSync(path.join(parent,'AI管家')).length,6)
 })
 
-test('OpenCode 只预演模板，发起者和同名目录无角色权。竞争、重启与宿主冲突不建会话',t=>{
+test('OpenCode 候选不能发起 Codex 文件操作。离线模板重启和宿主冲突不建会话',t=>{
  const home=fs.mkdtempSync(path.join(os.tmpdir(),'preview-only-'))
  t.after(()=>fs.rmSync(home,{force:true,recursive:true}))
  const parent=path.join(home,'合成环境'),folder=path.join(parent,'codex','调度')
@@ -133,12 +133,19 @@ test('OpenCode 只预演模板，发起者和同名目录无角色权。竞争�
   if(candidate)assert.ok(!r.stdout.includes(candidate))
   return ok?JSON.parse(r.stdout):r.stderr
  }
- const noid=run(cmd),one=run(cmd,'ses_dummy'),again=run(cmd,'ses_dummy')
+ const files=[...cmd,'--offline-codex']
+ assert.match(run(cmd,'','',false),/不能选择平台/)
+ for(const arg of ['ses_dummy','ses_old','ses_fork']){
+  assert.match(run(cmd,arg,'',false),/来源待核/)
+  assert.match(run(files,arg,'',false),/来源待核/)
+  assert.equal(run(['platform','status'],arg).identity,'pending')
+ }
+ const noid=run(files),one=run(files),again=run(files)
  assert.deepEqual(one,again)
  assert.match(noid.openCode.initiator,/待核/)
- assert.match(one.openCode.initiator,/候选/)
+ assert.match(one.openCode.initiator,/待核/)
  assert.equal(one.openCode.checked,false)
- for(const plan of [one,noid,run(cmd,'ses_old'),run(['paths','--parent',parent],'ses_fork')]){
+ for(const plan of [one,noid,run(['paths','--offline-codex','--parent',parent])]){
   assert.equal(plan.projects.length,6)
   assert.ok(plan.projects.every(x=>x.binding===null&&!x.openCode.roleBound&&!x.openCode.authorized&&
    !x.openCode.reuseVerified&&x.openCode.session==='待核'&&x.openCode.creation==='待独立核准'&&x.openCode.template===x.guide))
@@ -151,11 +158,11 @@ test('OpenCode 只预演模板，发起者和同名目录无角色权。竞争�
  assert.equal(fs.readdirSync(folder).length,0)
  const original=path.join(folder,'AGENTS.md')
  fs.writeFileSync(original,'合成外部差异',{flag:'wx'})
- const conflict=run(cmd,'ses_dummy')
+ const conflict=run(files)
  assert.equal(conflict.projects.find(x=>x.name==='调度').openCode.template,'冲突保全')
  assert.notEqual(conflict.token,one.token)
  assert.ok(!conflict.openCode.created)
- assert.deepEqual(run(cmd,'ses_dummy'),conflict)
+ assert.deepEqual(run(files),conflict)
  assert.deepEqual(fs.readdirSync(parent),['codex'])
  assert.equal(fs.readFileSync(original,'utf8'),'合成外部差异')
  assert.ok(!fs.existsSync(path.join(home,'.codex')))

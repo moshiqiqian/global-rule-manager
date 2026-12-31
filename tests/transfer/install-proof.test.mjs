@@ -35,7 +35,7 @@ function fixture(t,custom=false){
   return r.stdout.trim()
  }
  const keeper=path.join(root,'scripts/keeper.mjs'),installer=path.join(root,'scripts/transfer/install.mjs')
- const args=[keeper,'init','--blank','--parent',path.join(home,'受管 甲')]
+ const args=[keeper,'init','--blank','--offline-codex','--parent',path.join(home,'受管 甲')]
  const p=JSON.parse(ok(run(args)))
  assert.deepEqual(p.conflicts,[])
  ok(run([...args,'--apply','--expect',p.token]))

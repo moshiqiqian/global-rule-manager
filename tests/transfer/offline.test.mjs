@@ -89,7 +89,7 @@ test('路径预演、不同工作目录重启、回退与拒绝废弃参数',t=>
  }
  const before=digest(home)
  for(const a of [['init'],['recover'],['init','--blank','--version','a'],['init','--blank','--file','x.zip'],['init','--blank','--bad'],['backup','--confirmed'],['paths','--root','relative']])run(a,false)
- const args=['init','--blank','--parent',parent]
+ const args=['init','--blank','--offline-codex','--parent',parent]
  const p=run(args)
  assert.deepEqual(digest(home),before)
  run([...args,'--apply','--expect','wrong'],false)
@@ -100,7 +100,7 @@ test('路径预演、不同工作目录重启、回退与拒绝废弃参数',t=>
  assert.ok(p.pending.some(x=>x.session==='综合/调度'))
  assert.equal(fs.readdirSync(p.roots.workspace).length,6)
  run(['paths'],false,parent)
- assert.deepEqual(run(['paths','--parent',parent],true,parent).roots,p.roots)
+ assert.deepEqual(run(['paths','--offline-codex','--parent',parent],true,parent).roots,p.roots)
  const old=run(['paths','--rollback'])
  run(['paths','--rollback','--apply','--expect',old.token])
  assert.deepEqual(defaults(home),p.previous)

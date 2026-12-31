@@ -130,7 +130,7 @@ function restore(t,f,label,file,inputType,rows,bad=[]){
  const {cli,home}=f.isolated('用户-'+label)
  const target=path.join(home,'新位置')
  const initial=hash(fs.readFileSync(file))
- const args=['recover','--parent',target,'--file',file]
+ const args=['recover','--offline-codex','--parent',target,'--file',file]
  const before=tree(home)
  const v=cli('verify','--file',file)
  assert.equal(v.inputType,inputType)
@@ -223,6 +223,20 @@ test('原生默认解压、普通中文 ZIP、实际 prepare 材料包双头字�
  assert.deepEqual(tree(dir),digests(source))
 })
 
+test('普通 ZIP 选根不放开嵌套分域，保留工作区和已选摘录',{skip},t=>{
+ const f=fixture(t),{cli,home}=f.isolated('仅校验')
+ const file=path.join(f.base,'选择.zip')
+ const scope='存量/AI管家/对话完整记录/codex'
+ fs.writeFileSync(file,ordinary([source[0],
+  {name:'存量/手册.txt',data:Buffer.from('选定摘录')},
+  {name:scope+'/空.txt',data:Buffer.alloc(0)}]))
+ const before=tree(home)
+ const result=cli('verify','--file',file,'--include','history=存量')
+ assert.equal(result.inputType,'ordinary-zip')
+ assert.equal(result.items,2)
+ assert.deepEqual(result.archiveIssues,[{index:2,reason:'分域资料不作普通来源'}])
+ assert.deepEqual(tree(home),before)
+})
 for(const [label,flags] of [['双头无标',{local:0,index:0}],['本地无标',{local:0}],['中央无标',{index:0}],['原名重复',null]]){
  test('普通中文 ZIP 仅隔离受影响成员，保留唯一独立件 '+label,{skip},t=>{
   const f=fixture(t)

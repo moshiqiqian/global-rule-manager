@@ -29,6 +29,14 @@ function zip(rows,comment=''){
  return Buffer.concat([...local,end,d(0x06054b50),d(0),put(rows.length),put(rows.length),d(end.length),d(start),put(tail.length),tail])
 }
 const safe={name:'保留/甲.md',method:8,data:'独立资料'}
+test('普通 ZIP 在解压和去前缀前核完整名，不能用选根隐去分域前缀',()=>{
+ const ordinary={name:'codex/演示/说明.md',data:'允许'}
+ const {files,skipped}=readOrdinaryZip(zip([ordinary,
+  {name:'存量/AI管家/对话完整记录/codex/空.txt',method:8,compressed:Buffer.alloc(0),data:''},
+  {name:'其他/自动任务/common/占位.txt',data:''}]))
+ assert.deepEqual(files.map(x=>x.name),[ordinary.name])
+ assert.deepEqual(skipped.map(x=>x.reason),Array(2).fill('分域资料不作普通来源'))
+})
 function blocked(...rows){
  const input=zip([safe,...rows])
  const expected=Buffer.from(input)

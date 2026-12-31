@@ -99,6 +99,16 @@ function membership(roots,self,reg){
  return {me,relevant,group}
 }
 
+// Reuse the same membership and revocation checks without reading any document.
+export function localMembership(roots,self){
+ const reg=registry(roots)
+ const {me,relevant,group}=membership(roots,self,reg)
+ const groups=relevant.map(g=>{
+  const head=group(g)
+  return {id:g.id,owner:head.key,version:digest([g,head.row,me.row])}
+ })
+ return {groups,version:digest([me.pin,me.row,me.link,groups,history(roots,self,reg)])}
+}
 function folder(center,person){
  const {key,pin}=person
  const ptr=read(path.join(center,'state/bindings/codex',key+'.json'))

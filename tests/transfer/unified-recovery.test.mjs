@@ -40,7 +40,7 @@ function sample(t){
   const p=cli(args,true,extra)
   return cli([...args,'--apply','--expect',p.token],true,extra)
  }
- const args=['recover','--file',dir,'--parent',dst]
+ const args=['recover','--offline-codex','--file',dir,'--parent',dst]
  return {h,user,dir,dst,cli,apply,args}
 }
 const material={
@@ -129,18 +129,19 @@ test('无旧机设置，空白与就位资料分开，独立发起者标记不�
  const rel='codex/开发/子工作区/材料.md'
  put(path.join(dir,rel),'示例')
  const oc={OPENCODE_SESSION_ID:'ses_untrusted'}
- const result=apply(args,oc)
+ assert.match(cli(args,false,oc),/来源待核/)
+ const result=apply(args)
  assert.equal(result.openCode.checked,false)
  assert.equal(result.result.permissionsGranted,false)
- const undo=apply([...args,'--undo',result.undo],oc)
+ const undo=apply([...args,'--undo',result.undo])
  assert.equal(undo.applied,true)
  assert.equal(undo.retained.length,1)
  assert.equal(fs.readFileSync(undo.retained[0],'utf8'),'示例')
  assert.equal(fs.existsSync(path.join(dst,rel)),false)
- const again=apply(args,oc)
+ const again=apply(args)
  assert.equal(again.result.scheduled,false)
  const now=files(dst)
- assert.equal(apply(['recover','--file',dst,'--parent',dst],oc).result.written,0)
+ assert.equal(apply(['recover','--offline-codex','--file',dst,'--parent',dst]).result.written,0)
  assert.deepEqual(files(dst),now)
  assert.equal(fs.readFileSync(path.join(dir,rel),'utf8'),'示例')
 })

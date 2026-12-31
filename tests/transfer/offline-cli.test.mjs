@@ -534,7 +534,9 @@ test('跨卷真包与唯一安装链接 '+(advanced?'高级':'统一'),t=>{
  // 目标卷只有离线文件，没有本机注册。原宿主仍报旧项目，不能拿它作为新卷身份。
  assert.match(cli(y,['paths'],false),/候选|待核/)
  y.hostEnv={...y.hostEnv,CODEX_THREAD_ID:'',ORCA_AGENT_SESSION_ID:''}
- installed(y,['--parent',parent])
+ assert.match(cli(y,args,false),/不能选择平台/)
+ args.push('--offline-codex')
+ installed(y,['--offline-codex','--parent',parent])
  assert.equal(cli(y,args).write.length,0)
  assert.equal(cli(y,['tasks','summary']).list[0].originReceipt.status,'failed')
  assert.equal(cli(y,['verify',file]).taskDigest,out.taskDigest)

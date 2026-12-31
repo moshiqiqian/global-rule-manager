@@ -1,28 +1,37 @@
-import './engine/entry-scope.mjs'
-import {configured} from './engine/roots.mjs'
 import {fileURLToPath} from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
-import {desktop,product,verify,check,home} from './transfer/snapshot.mjs'
-import {actionPlan,scheduler,activate,revert} from './automation/cutover.mjs'
-import {inventory} from './transfer/snapshot.mjs'
-import {resume,linkRecords,stage} from './transfer/archive.mjs'
-import {context} from './transfer/restore.mjs'
-import {update,lookup,trainingPlan,record,readRows} from './transfer/dispatch.mjs'
-import {introduce} from './transfer/brief.mjs'
-import {linkLedger} from './automation/ledger.mjs'
-import {register} from './automation/register.mjs'
-import {report,manage} from './automation/tasks.mjs'
 const [command,...args]=process.argv.slice(2)
+const main=process.argv[1]&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url)
+// Choose the native boundary before loading any module that resolves a saved layout.
+if(main&&command==='platform'){
+ try{
+  const {platformCommand}=await import('./transfer/platform-command.mjs')
+  console.log(JSON.stringify(await platformCommand(args),null,2))
+ }catch(e){console.error(e.message);process.exitCode=1}
+}else if(main){
+const {sourceOptions}=await import('./transfer/material-scope.mjs')
+let input
+try{input=sourceOptions(command,args)}catch(e){console.error(e.message);process.exit(1)}
+await import('./engine/entry-scope.mjs')
+const {configured,checked,ordinary}=await import('./engine/roots.mjs')
+const {desktop,product,verify,check,home,inventory}=await import('./transfer/snapshot.mjs')
+const {actionPlan,scheduler,activate,revert}=await import('./automation/cutover.mjs')
+const {resume,linkRecords,stage}=await import('./transfer/archive.mjs')
+const {context}=await import('./transfer/restore.mjs')
+const {update,lookup,trainingPlan,record,readRows}=await import('./transfer/dispatch.mjs')
+const {introduce}=await import('./transfer/brief.mjs')
+const {linkLedger}=await import('./automation/ledger.mjs')
+const {register}=await import('./automation/register.mjs')
+const {report,manage}=await import('./automation/tasks.mjs')
 const option=k=>{const i=args.indexOf('--'+k);if(i>=0){check(args[i+1]&&!args[i+1].startsWith('--'),'缺少 '+k);return args[i+1]}}
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'))
 const evidence=()=>option('evidence')?read(option('evidence')):{}
 const print=x=>console.log(JSON.stringify(x,null,2))
-if(process.argv[1]&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url))try{
+try{
  check(!args.includes('--owner')&&!args.includes('--recover')&&(!args.includes('--version')||command==='brief'),'参数不适用')
- const input=option('file')||(command==='verify'?args[0]:null)
  if(['init','prepare','local-backup','recover','paths','offline-revoke'].includes(command)||command==='verify'&&
-  (/\.zip$/i.test(input)||input&&fs.lstatSync(input,{throwIfNoEntry:false})?.isDirectory())){
+  (/\.zip$/i.test(input)||fs.lstatSync(checked(path.resolve(input)),{throwIfNoEntry:false})?.isDirectory())){
   const {offline}=await import('./transfer/offline.mjs')
   print(offline(command,option,args))
  }else switch(command){
@@ -101,8 +110,10 @@ if(process.argv[1]&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta
  case 'task':print(manage(args[0],args[1],args.includes('--confirmed')));break
  case 'context':print((await import('./transfer/offline.mjs')).offlineContext()??context());break
  case 'verify':{
-  const s=read(args[0]);print({files:verify(s).size,sha256:s.sha256,sessions:s.body.sessions.length,missing:s.body.missing,skipped:s.body.skipped});break
+  check(!option('include'),'附加根不适用于普通快照')
+  const s=JSON.parse(ordinary(path.resolve(input)));print({files:verify(s).size,sha256:s.sha256,sessions:s.body.sessions.length,missing:s.body.missing,skipped:s.body.skipped});break
  }
  default:throw Error('paths | prepare [--from DIR --output DIR] | local-backup | verify FILE_OR_DIR | init --blank | recover --file FILE_OR_DIR [--include ROOTS] [--plan FILE] [--associate FILE | --map FILE | --undo RECEIPT] | offline-revoke | coordinate [--helpers [--file FILE] | --file FILE | --resume ORDER [--project PROJECT] [--event FILE | --amend FILE]] | context | records | resume | tasks | task ID run/enable/disable/sync --confirmed')
  }
 }catch(e){console.error(e.message);process.exitCode=1}
+}

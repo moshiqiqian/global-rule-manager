@@ -1,4 +1,5 @@
 import {crc32,inflateRawSync} from 'node:zlib'
+import {protectedSource} from './material-scope.mjs'
 
 // PKWARE APPNOTE §§4.3.7–16、4.4、D。单卷 ZIP32，仅读取文件字节，不落盘、不解释脚本。
 // index 从 0 起，沿用中央目录次序。错误消息不含原始成员名或正文。
@@ -151,6 +152,9 @@ export function readOrdinaryZip(bytes){
  let budget=totalLimit
  const files=[],skipped=[]
  for(const row of rows){
+  // Structural and name checks still cover every record. Skip private members
+  // before decompression, CRC of their payload, or stripping a routing prefix.
+  if(!row.reason&&protectedSource(row.name))issue(row,'分域资料不作普通来源')
   if(!row.reason&&row.size>budget)issue(row,'累计解压超限')
   if(!row.reason){
    budget-=row.size

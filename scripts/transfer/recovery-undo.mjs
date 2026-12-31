@@ -1,13 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import {randomUUID} from 'node:crypto'
 import {checked,ensure,ordinary,sha,insideRoot,keys} from '../engine/roots.mjs'
 import {publish,state} from './offline-io.mjs'
 
 // 只保全本次补入的静态文件，不移动既有同文、活动关联、任务正本、目录或布局链。
 const hash=x=>sha(JSON.stringify(x))
-const recordFile=(home,code)=>{
+const recordFile=(home,code,journal)=>{
  ensure(/^[a-f0-9]{64}$/.test(code),'需要原始回退凭据')
- return checked(path.join(home,'.codex','keeper-recovery',code+'.json'))
+ return checked(path.join(journal??path.join(home,'.codex','keeper-recovery'),code+'.json'))
 }
 const binding=report=>hash([report.source,keys.map(k=>report.roots[k])])
 function mapped(report,row){
@@ -17,7 +18,7 @@ function mapped(report,row){
  ensure(insideRoot(root,file),'越界')
  return file
 }
-export function remember(home,report,made){
+export function remember(home,report,made,journal){
  if(!report.recovery||report.references.length)return null
  const rows=[]
  for(const row of report.recovery.mapping){
@@ -29,15 +30,15 @@ export function remember(home,report,made){
  }
  if(!rows.length)return null
  const receipt={schema:'keeper-new-files-1',binding:binding(report),operation:report.token,rows}
- const code=hash(receipt),file=recordFile(home,code)
+ const code=hash(receipt),file=recordFile(home,code,journal)
  publish([[file,Buffer.from(JSON.stringify(receipt))]])
  return code
 }
 function sameStamp(file,stamp){return hash(state(file))===hash(stamp)}
 function absent(file){return !fs.lstatSync(checked(file),{throwIfNoEntry:false})}
 
-export function undo(home,report,code,expected,guard){
- const record=recordFile(home,code),data=JSON.parse(ordinary(record))
+export function undo(home,report,code,expected,guard,journal,finalCheck){
+ const record=recordFile(home,code,journal),data=JSON.parse(ordinary(record))
  ensure(report.recovery&&hash(data)===code&&data.schema==='keeper-new-files-1'&&
   data.binding===binding(report)&&!report.references.length&&!report.write.length&&!report.conflicts.length,
   '原批、根或现有材料已变，禁止回退')
@@ -65,12 +66,18 @@ export function undo(home,report,code,expected,guard){
   for(const item of list){
    safe()
    ensure(sameStamp(item.file,item.stamp),'保全前有外改')
-   const file=path.join(fs.mkdtempSync(path.join(path.dirname(item.file),'.keeper-hold-')),'original')
+   // On Windows mkdtemp can fail on a valid long path. Reserve one
+   // same-volume directory exclusively without a recursive create.
+   const base=path.dirname(item.file)
+   const hold=journal?path.join(base,'.keeper-hold-'+randomUUID()):fs.mkdtempSync(path.join(base,'.keeper-hold-'))
+   if(journal)fs.mkdirSync(hold,{mode:0o700})
+   const file=checked(path.join(hold,'original'))
    moved.push({...item,held:file})
    fs.renameSync(item.file,file)
    ensure(sameStamp(file,item.stamp)&&absent(item.file),'移动期间发生外改')
   }
   safe()
+  finalCheck?.()
   ensure(moved.every(x=>absent(x.file)&&sameStamp(x.held,x.stamp)),'移动后实值变化')
   return {...result,applied:true,retained:moved.map(x=>x.held)}
  }catch(error){

@@ -13,13 +13,13 @@ function folderProof(workspace,w){
 }
 function setup(command,args){
  const home=os.homedir(),selecting=['paths','init','recover'].includes(command)
- if(selecting&&process.env.OPENCODE_SESSION_ID){
-  ensure(!process.env.ORCA_AGENT_SESSION_ID&&!process.env.CODEX_THREAD_ID,
-   'OpenCode 发起者与其他宿主标记并存，来源待核，不能代选项目或继承身份')
-  ensure(!['--map','--associate','--rollback'].some(k=>args.includes(k)),
-   'OpenCode 目录操作不办理 CX 身份重绑或旧布局授权')
- }
  const parent=selecting?field(args,'--parent'):null
+ if(selecting&&args.includes('--offline-codex')){
+  ensure(parent&&!process.env.ORCA_AGENT_SESSION_ID&&!process.env.CODEX_THREAD_ID&&
+   !args.some(k=>['--map','--associate','--rollback'].includes(k)),'仅限无宿主的显式 Codex 离线文件操作，不办理绑定')
+ }else if(parent&&!process.env.ORCA_AGENT_SESSION_ID){
+  throw Error('仅有父目录不能选择平台，当前身份与根待核。纯离线 Codex 文件准备需明确 --offline-codex')
+ }
  const flag=k=>k==='workspace'?'--root':k==='backup'?'--backup-output':'--'+k
  const complete=selecting&&keys.every(k=>field(args,flag(k)))
  const explicit=!!parent||complete
@@ -147,9 +147,15 @@ const here=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const localRead=entry&&path.relative(here,entry)==='resolve-rules.mjs'&&localRequest(process.argv.slice(2),entry)
 if(entry&&insideRoot(here,entry)){
  const name=path.relative(here,entry).split(path.sep).join('/')
- const cmd=name==='keeper.mjs'?process.argv[2]:name
+ const keeper=name==='keeper.mjs',cmd=keeper?process.argv[2]:name
  try{
-  if(cmd==='verify'||cmd==='prepare'&&process.argv.slice(3).includes('--from'))useEnvironment({verify:true})
+  if(keeper&&cmd==='platform')useEnvironment({verify:true})
+  else if(process.env.OPENCODE_SESSION_ID||process.env.ANTIGRAVITY_SESSION_ID||
+   process.argv.slice(2).some((x,i,a)=>/^--platform=(opencode|antigravity)$/i.test(x)||
+    x==='--platform'&&/^(opencode|antigravity)$/i.test(a[i+1]))||
+   (keeper&&process.argv.slice(3).some(x=>/^--platform(?:=|$)/.test(x))))
+   throw Error('平台来源待核，缺少宿主证据，不办理 Codex 操作。请用 keeper.mjs platform status 核实当前接入')
+  else if(cmd==='verify'||cmd==='prepare'&&process.argv.slice(3).includes('--from'))useEnvironment({verify:true})
   else if(!localRead&&(!['handover','plan','switch','stage','revert'].includes(cmd)||layouts(os.homedir()).length))setup(cmd,process.argv.slice(3))
  }catch(e){
   console.error('环境待核，未自动套用其他布局。'+e.message)

@@ -5,6 +5,7 @@ import {portableText,inspect} from './portable.mjs'
 import {safeText} from '../automation/bundle.mjs'
 import {unpack} from './offline-zip.mjs'
 import {readOrdinaryZip} from './ordinary-zip.mjs'
+import {materialSource,protectedSource} from './material-scope.mjs'
 
 const hash=v=>sha(JSON.stringify(v))
 const max=128*1024*1024
@@ -48,11 +49,13 @@ function shape(item){
  checkFile(item.area,item.file,b)
  return b
 }
-function routing(text){
+function routing(text,dir){
  const rows=Object.entries(conventional)
  if(text)for(const pair of text.split('|')){
   const [area,root,...rest]=pair.split('=')
-  ensure(!rest.length&&areas.includes(area)&&relative(root)&&!sensitive.test(root),'额外根应明确类别及相对目录')
+  ensure(!rest.length&&areas.includes(area)&&relative(root)&&!sensitive.test(root)&&!protectedSource(root)&&
+   !protectedSource(path.join(dir,root))&&
+   !/(?:^|\/)(?:platforms|opencode|antigravity|迁移备份|common)(?:\/|$)/i.test(root),'额外根应明确类别及相对目录')
   for(const [prior] of rows)ensure(!insideRoot(prior,root)&&!insideRoot(root,prior),'所选资料根嵌套或重复')
   rows.push([root,area,true])
  }
@@ -86,9 +89,11 @@ function bytes(file,limit,stamps){
  stamps.push([file,identity(s),String(s.mtimeNs),sha(b)])
  return b
 }
-const excluded=file=>/^((?:independent|pending|recovery-hold|迁移备份|Skill|reports|plugins|state|links|private|logs|original|archive|backup)\/|.*\/(?:node_modules|\.git)\/)/i.test(file+'/')
-function discover(dir,include,stamps,archive=null){
- const materials=[],skipped=[],seen=new Map(),routes=routing(include)
+// Generic directory recovery must not discover a platform vault, dispatch
+// state, task claim or conversation archive by walking a common parent.
+const excluded=file=>/^((?:platforms|common|codex|opencode|antigravity|independent|pending|recovery-hold|迁移备份|Skill|reports|plugins|state|links|private|logs|original|archive|backup)\/|.*\/(?:node_modules|\.git)\/)/i.test(file+'/')
+function discover(dir,routes,stamps,archive=null){
+ const materials=[],skipped=[],seen=new Map()
  let total=0,count=0
  const skip=(path,why)=>{
   const note=sha(path).slice(0,16)+' '+why
@@ -117,15 +122,19 @@ function discover(dir,include,stamps,archive=null){
   seen.set(key,{area,file,sha256:sha(b),data:b.toString('base64')})
  }
  function walk(folder,area,explicit,prefix=''){
-  const fsEntries=fs.readdirSync(checked(folder),{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:1)
-  for(const item of fsEntries){
+  // Read names only. A Dirent fallback may stat children before we screen them.
+  const fsEntries=fs.readdirSync(checked(folder)).sort()
+  for(const name of fsEntries){
    ensure(++count<=8192,'超出可核目录规模，请分清来源')
-   const p=path.join(folder,item.name),file=prefix+item.name
-   if(item.isSymbolicLink()||!relative(file)||sensitive.test(file)){
+   const p=path.join(folder,name),file=prefix+name
+   if(protectedSource(p)){skip(file,'目录未获准');continue}
+   if(!relative(file)||sensitive.test(file)){
     skip(file,'越界或非独立');continue
    }
+   const item=fs.lstatSync(path.join(checked(folder),name))
+   if(item.isSymbolicLink()){skip(file,'越界或非独立');continue}
    if(item.isDirectory()){
-    if(!prefix&&(area==='tasks'&&item.name==='recovery-hold'||area==='history'&&item.name==='independent'))continue
+    if(!prefix&&(area==='tasks'&&name==='recovery-hold'||area==='history'&&name==='independent'))continue
     if(excluded(file)){
      skip(file,'目录未获准');continue
     }
@@ -144,6 +153,7 @@ function discover(dir,include,stamps,archive=null){
  if(archive){
   for(const row of archive.skipped)skip('zip/'+row.index,'归档成员待核')
   for(const {name,data} of archive.files){
+   if(protectedSource(name)){skip(name,'目录未获准');continue}
    const matched=routes.filter(([sub])=>name.startsWith(sub+'/'))
    if(matched.length!==1){outside(name);continue}
    const [[base,area,explicit]]=matched,file=name.slice(base.length+1)
@@ -154,6 +164,7 @@ function discover(dir,include,stamps,archive=null){
  }else{
   const parents=new Set([''])
   for(const [sub,area,explicit] of routes){
+   if(protectedSource(path.join(dir,sub))){skip(sub,'目录未获准');continue}
    for(let i=sub.indexOf('/');i>0;i=sub.indexOf('/',i+1))parents.add(sub.slice(0,i))
    const folder=checked(path.join(dir,sub))
    if(!fs.lstatSync(folder,{throwIfNoEntry:false}))continue
@@ -161,7 +172,9 @@ function discover(dir,include,stamps,archive=null){
    walk(folder,area,explicit)
   }
   for(const p of parents){
-   const base=checked(path.join(dir,p))
+   const base=path.join(dir,p)
+   if(protectedSource(base))continue
+   checked(base)
    if(fs.lstatSync(base,{throwIfNoEntry:false}))for(const n of fs.readdirSync(base))outside(p?p+'/'+n:n)
   }
  }
@@ -176,7 +189,8 @@ function discover(dir,include,stamps,archive=null){
 
 // 三种来源只做一次分类。发现包标记后禁止按普通目录绕过损坏或不完整的包。
 export function recoveryInput(file,include){
- ensure(!file.split(/[\\/]/).some(n=>/^(?:\.codex|\.ssh|orca|\.git|\.opencode)$/i.test(n)),'拒绝宿主、凭据或私有运行目录')
+ file=materialSource(file)
+ const routes=routing(include,file)
  const s=stat(file),stamps=[[file,identity(s)]]
  let input,snapshot,archiveIssues=[]
  if(s.isDirectory()){
@@ -189,7 +203,7 @@ export function recoveryInput(file,include){
    snapshot=JSON.parse(b)
    ensure(Buffer.from(JSON.stringify(snapshot)).equals(b),'解压正文不规范')
    input='extracted'
-  }else{snapshot=discover(file,include,stamps);input='directory'}
+  }else{snapshot=discover(file,routes,stamps);input='directory'}
  }else{
   ensure(/\.zip$/i.test(file),'请选择备份 ZIP 或获准的资料目录')
   const b=bytes(file,256*1024*1024+1024,stamps)
@@ -198,7 +212,7 @@ export function recoveryInput(file,include){
    snapshot=unpack(b);input='zip'
   }else{
    const archive=readOrdinaryZip(b)
-   snapshot=discover(null,include,stamps,archive)
+   snapshot=discover(null,routes,stamps,archive)
    input='ordinary-zip';archiveIssues=archive.skipped
   }
  }

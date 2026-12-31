@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto'
+import {taskClass} from './platform-tasks.mjs'
 import {scheduledArgs,taskSpec} from './windows-schedule.mjs'
 import {jobs} from './catalog.mjs'
 import fs from 'node:fs'
@@ -383,7 +384,7 @@ export function schedule(windows,evidence={}){
   if(!last)gaps.push('末次运行待核')
   if(!next)gaps.push('下次运行待核')
   if(exit==null)gaps.push('末次结果待核')
-  return {id,name:row?.name||name,host,timezone:fact?.timezone||timezone,time:fact?.time||time,source,dependencies,basis,
+  return {id,taskScope:taskClass(id),name:row?.name||name,host,timezone:fact?.timezone||timezone,time:fact?.time||time,source,dependencies,basis,
    definition:def?when:'每天 '+(time||'待核'),checked:checked||null,state:state||'待核',last:last||null,next:next||null,exit:exit??null,
    receipt:receipt?{at:receipt.at,status:receipt.status}:undefined,issues:gaps}
  })

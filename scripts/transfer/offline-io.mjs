@@ -35,8 +35,35 @@ export function preflight(entries,api=fs){
  }
 }
 // Publish complete files exclusively. Only remove a file we created and still own.
-export function publish(entries,guard=()=>{},hook=()=>{},folders=[],seal=()=>{},receipt=()=>{}){
+export function publish(entries,guard=()=>{},hook=()=>{},folders=[],seal=()=>{},receipt=()=>{},{sharedParents=false}={}){
  const made=[],dirs=[],owned=[],retained=[]
+ function identity(dir){
+  const st=fs.lstatSync(checked(dir),{bigint:true})
+  ensure(st.isDirectory()&&st.ino>0n,'目录冲突或身份待核')
+  return [st.dev,st.ino,st.birthtimeNs].join('/')
+ }
+ function prepare(dir){
+  const missing=[]
+  let base=checked(dir)
+  while(!fs.lstatSync(base,{throwIfNoEntry:false})){
+   ensure(path.dirname(base)!==base,'磁盘不可用')
+   missing.unshift(base)
+   base=path.dirname(base)
+  }
+  let prior=identity(base)
+  for(const p of missing){
+   let created=false
+   try{fs.mkdirSync(p,{mode:0o700});created=true}
+   catch(e){if(e.code!=='EEXIST')throw e}
+   // A peer may have won only this directory. Revalidate both levels, never
+   // take ownership of its directory or turn any file collision into success.
+   const current=identity(p)
+   ensure(identity(base)===prior,'建立目录时父级发生变化')
+   if(created&&!sharedParents)dirs.push([p,current])
+   base=p;prior=current
+  }
+  ensure(identity(dir)===prior,'建立目录时目标发生变化')
+ }
  function rollback(){
   for(const [p,ino,digest] of [...owned].reverse()){
    try{
@@ -45,23 +72,18 @@ export function publish(entries,guard=()=>{},hook=()=>{},folders=[],seal=()=>{},
     else retained.push(p)
    }catch(e){if(e.code!=='ENOENT')retained.push(p)}
   }
-  for(const d of [...dirs].reverse())try{fs.rmdirSync(d)}catch{}
+  for(const [d,id] of [...dirs].reverse())try{
+   if(identity(d)===id)fs.rmdirSync(d)
+  }catch{/* 目录已变或有其他使用方，保留 */}
  }
  try{
   preflight(entries)
   guard(made)
-  for(const dir of folders){
-   const absent=[]
-   for(let p=checked(dir);!fs.existsSync(p);p=path.dirname(p))absent.unshift(p)
-   for(const p of absent){fs.mkdirSync(p,{mode:0o700});dirs.push(p)}
-   ensure(fs.statSync(dir).isDirectory(),"目录冲突")
-  }
+  for(const dir of folders)prepare(dir)
   seal()
   for(const [file,bytes] of entries){
    checked(file)
-   const missing=[]
-   for(let p=path.dirname(file);!fs.existsSync(p);p=path.dirname(p))missing.unshift(p)
-   for(const p of missing){fs.mkdirSync(p,{mode:0o700});dirs.push(p)}
+   prepare(path.dirname(file))
    const tmp=file+'.'+randomUUID()+'.part'
    const fd=fs.openSync(tmp,'wx',0o600)
    const ino=fs.fstatSync(fd,{bigint:true}).ino

@@ -1,8 +1,14 @@
 # 工作区与记忆管家
 
-在 Windows 上为 Codex 准备六个项目及其默认工作区，按当前对话查规则、管理本地记忆、核对定时任务，用一个离线 ZIP 把核准的材料带到另一台设备。Skill 的技术名是 `global-rule-manager`。
+在 Windows 上共用一套 Skill 和通用偏好，按当前平台、工作区和会话分开读取记忆与记录。业务规则引用同一份获准正本。Skill 的技术名是 `global-rule-manager`。
 
 ## 快速上手
+
+在已登记的本机 Codex 会话中，从 Skill 根目录执行 `node --no-warnings scripts/keeper.mjs platform status`。独立副本需明确同一环境的 `--workspace` 和 `--manager`。看到 `identity=verified` 并核对项目与根后，运行 `platform init` 只预演当前范围。详见[本机平台隔离、任务和换根](references/本机平台隔离.md)。OpenCode 和 Antigravity 缺可信绑定时显示待接入，不选择 Codex 目录。
+
+### 旧版 Codex 离线文件准备
+
+下面的六项目示例仅用于明确选择旧 Codex 文件布局的空白普通终端。`--offline-codex` 要求无宿主会话，只准备文件，不办理绑定或授权。当前对话按需接入请用前面的 `platform` 命令。
 
 **先看项目 → 工作区 → 对话。** 每个项目有一个默认工作区，还可以有多个其他工作区。每个工作区可有多个对话。项目和同名默认工作区可以共用一个物理目录。先核宿主归属，再看预演的目标目录、模板及 T01，不要在项目中再套同名项目。
 
@@ -13,8 +19,8 @@
 ```powershell
 $base = Join-Path $HOME 'AI工作环境'
 $dist = (Get-Location).Path
-node --no-warnings scripts/keeper.mjs paths --parent "$base"
-node --no-warnings scripts/keeper.mjs init --blank --parent "$base"
+node --no-warnings scripts/keeper.mjs paths --offline-codex --parent "$base"
+node --no-warnings scripts/keeper.mjs init --blank --offline-codex --parent "$base"
 ```
 
 **已经有工作区、规则或安装入口？** 只看预演，不应用空白模板。请先读[已有环境与升级](#已有环境与升级)。拿着另一台设备的资料包时，走[换机](#换机)。
@@ -23,7 +29,7 @@ node --no-warnings scripts/keeper.mjs init --blank --parent "$base"
 
 ```powershell
 $token = Read-Host '本次初始化的 token'
-node --no-warnings scripts/keeper.mjs init --blank --parent "$base" --apply --expect "$token"
+node --no-warnings scripts/keeper.mjs init --blank --offline-codex --parent "$base" --apply --expect "$token"
 node --no-warnings scripts/transfer/install.mjs --preview
 ```
 
@@ -43,13 +49,13 @@ node --no-warnings "$skill/scripts/keeper.mjs" coordinate
 
 ## 位置与能力
 
-**从 OpenCode 发起**时可以说“只核对我指定的资料目录，列出能复用的内容和仍缺的依据”。文件预演和按摘要应用可独立完成。`OPENCODE_SESSION_ID` 仅是发起者线索。查看 `openCode`、`projects[].openCode` 和 `native`。双端的[原生会话适配](references/统一恢复.md#会话和角色)需另接经核准的本机宿主服务。没有服务时不查询、不创建，也不从同名目录继承角色或权限。
+**从其他平台发起**时先看 `platform status --platform opencode` 或 `platform status --platform antigravity`。当前未接入其他端的可信身份与根。发起者候选不能选择 Codex 布局、套用权限或证明原生操作已完成。
 
 例如对助手说“先核当前项目和工作区，告诉我为什么选这个父目录。只预演，不安装、不启用任务。”
 
 - **自动定位**只使用已核的本地宿主证据。Orca 对话用本人位置对应到唯一工作区，再按项目编号、本机设置号、来源仓库、主工作区实例和登记映射交叉核对。命令所在目录不证明会话归属。在已管项目深层或同项目子工作区调用时仍复用已有位置。
-- **独立空白环境**在没有旧布局时，以宿主确认的独立空白主工作区为总根 R。无参数的 `init --blank` 先显示依据。不会因为用户相同而把另一环境的资料、任务根或五个旧项目带过来。没有可信绑定、位置冲突、目录非空且无登记、多份标记都可能匹配时，先停下核实候选。其他平台没有核准的绑定接口时请显式选择总根，不能套用 Orca 的身份。
-- **显式选择**用 `--parent` 指定 R。`--root` 仅指项目存放目录，不是总根。不能用单个 `--root` 把另一端的配置接到新项目。没有宿主证明时选择父目录或给出全部分设位置。已核的两个环境分别记录配置，切换对话后重新校验。多套布局的普通终端不能代替宿主选择安装或运行端。已有全局 Skill 联接保持原指向，其他环境的目录预演和落盘不等于已安装。
+- **独立空白环境**在没有旧布局时，以宿主确认的独立空白主工作区为总根 R。无参数的 `init --blank` 先显示依据。不会因为用户相同而把另一环境的资料、任务根或五个旧项目带过来。没有可信绑定、位置冲突、目录非空且无登记、多份标记都可能匹配时，先停下核实候选。其他平台没有核准的绑定接口时保持待接入。
+- **显式选择**用 `--parent` 指定 R。`--root` 仅指项目存放目录，不是总根。不能用单个 `--root` 把另一端的配置接到新项目。普通终端准备旧版 Codex 文件时，父目录还需配合 `--offline-codex`，或明确完整分设。已核的两个环境分别记录配置，切换对话后重新校验。多套布局的普通终端不能代替宿主选择安装或运行端。已有全局 Skill 联接保持原指向，其他环境的目录预演和落盘不等于已安装。
 - **读取输出**看 `hierarchy`、`anchor.basis`、`roots` 和 `locations`。在 `projects` 中逐项检查项目目录、默认与其他工作区、拟建或复用的 AGENTS.md 及宿主待办。`provisioning.t01` 提示拟建或保留。清单存在不代表已经注册或启用。预演不改配置，应用必须使用这一次的 token。
 
 ```text
@@ -76,7 +82,7 @@ node --no-warnings "$skill/scripts/keeper.mjs" coordinate
 
 ```powershell
 $other = Join-Path $HOME '分设位置'
-node --no-warnings scripts/keeper.mjs paths --parent "$base" `
+node --no-warnings scripts/keeper.mjs paths --offline-codex --parent "$base" `
   --root "$other/codex" --center "$other/规则中心" --history "$other/记录" `
   --output "$other/手提包" --backup-output "$other/备份"
 ```
@@ -273,7 +279,7 @@ node --no-warnings "$skill/scripts/keeper.mjs" records
 $src = Read-Host '获准读取的本地资料目录或 ZIP 绝对路径'
 $dst = Read-Host '目标环境父目录绝对路径'
 node --no-warnings scripts/keeper.mjs verify --file "$src"
-node --no-warnings scripts/keeper.mjs recover --file "$src" --parent "$dst"
+node --no-warnings scripts/keeper.mjs recover --file "$src" --offline-codex --parent "$dst"
 ```
 
 1. 确认 `inputType`、`version`、`missing` 和 `skipped`。缺清单仍能按已授权位置逐件核对。普通压缩件先看 `archiveIssues`，中文名缺标记、两个文件头不一致或名称冲突时按序号保留待核。请向资料提供方核原名，勿按本机编码猜测。
@@ -282,8 +288,8 @@ node --no-warnings scripts/keeper.mjs recover --file "$src" --parent "$dst"
 
 ```powershell
 $token = Read-Host '核对后粘贴本次 token'
-node --no-warnings scripts/keeper.mjs recover --file "$src" --parent "$dst" --apply --expect "$token"
-node --no-warnings scripts/keeper.mjs recover --file "$src" --parent "$dst"
+node --no-warnings scripts/keeper.mjs recover --file "$src" --offline-codex --parent "$dst" --apply --expect "$token"
+node --no-warnings scripts/keeper.mjs recover --file "$src" --offline-codex --parent "$dst"
 ```
 
 复跑时未变化的项目应无新增写入。若有 `undo`，保留这个本机回退编号。遇到差异先停，按[验证与回退](references/统一恢复.md#验证与回退)处理。资料包可读、任务材料齐全、实际执行成功须分别核对。没有新端逐件核准时个人记忆保持隔离，旧共享索引不生效。文件操作不会注册会话、派单或补跑任务。
@@ -306,7 +312,7 @@ $zip = Read-Host '资料 ZIP 的本地绝对路径'
 Get-FileHash -LiteralPath $zip -Algorithm SHA256
 node --no-warnings scripts/keeper.mjs verify "$zip"
 $new = Join-Path $HOME '新工作环境'
-node --no-warnings scripts/keeper.mjs recover --file "$zip" --parent "$new"
+node --no-warnings scripts/keeper.mjs recover --file "$zip" --offline-codex --parent "$new"
 ```
 
 3. **读预演。** 即使 `ok` 和 `readable` 为真也要看 `complete`、`taskMaterialsComplete`、`taskComplete` 和 `taskIssues`。分别核对整体缺项、声明的任务材料和来源观测。`executionVerified=false` 表明 ZIP 没有验证实际运行。对照 `pending`、`retained`、`bindings`、`conflicts` 与 `write`。预演不写文件。摘要只能校验内容，不能授予权限。
@@ -314,10 +320,10 @@ node --no-warnings scripts/keeper.mjs recover --file "$zip" --parent "$new"
 
 ```powershell
 $token = Read-Host '本次恢复预演 token'
-node --no-warnings scripts/keeper.mjs recover --file "$zip" --parent "$new" --apply --expect "$token"
+node --no-warnings scripts/keeper.mjs recover --file "$zip" --offline-codex --parent "$new" --apply --expect "$token"
 ```
 
-5. **另核授权。** 恢复资料按包版本保留在规则中心 `state/offline`，独立历史文本在历史根 `independent`。主管先在新机确认新平台身份、项目、主线程、唯一直属、配对及授权。用含 source 和 target 完整稳定键的本机 JSON 数组作为 `--map` 文件，重复同一 recover 命令加 `--map "$map"`，先预演、再按新 token 应用。目标不得复用旧号。每个成员在自己的工作区用 `node --no-warnings "$skill/scripts/keeper.mjs" context` 查看可接续路径。换机不会恢复原派单资格、群组权限或签署权限。
+5. **另核授权。** 恢复资料按包版本保留在规则中心 `state/offline`，独立历史文本在历史根 `independent`。主管先在新机确认新平台身份、项目、主线程、唯一直属、配对及授权。用含 source 和 target 完整稳定键的本机 JSON 数组作为 `--map` 文件，在目标端已核准的 Codex 主管会话中移除 `--offline-codex`，向 recover 命令加 `--map "$map"`，先预演、再按新 token 应用。目标不得复用旧号。每个成员在自己的工作区用 `node --no-warnings "$skill/scripts/keeper.mjs" context` 查看可接续路径。换机不会恢复原派单资格、群组权限或签署权限。
 6. **撤销与断点。** 获明确授权的综合主管使用 `offline-revoke --source 包版本 --target 新稳定键 --confirmed` 停用单项关联，全批用 `--target all`。不改变原文件或撤回旧消息。中断后保留两端材料、差异及撤销记录，复核写入方和剩余空间，再次预演同一来源。同内容复用，不同内容保留待核。不要强删锁、回填单库或用旧 token 重试。安装回退和路径回退互相独立，均不回写原生聊天。
 
 ## 故障处理
