@@ -154,6 +154,8 @@ node --no-warnings scripts/transfer/install.mjs --rollback "$old" "$now"
 
 在 Antigravity 或 OpenCode 的综合原对话用 `node --no-warnings $k platform find --role 开发 --summary` 查本端独立主岗。位置、原号接续、培训验收和正式派单分开核，具体用法见 [Skill 说明](SKILL.md)。不读取收件箱，不自动发单。按组读取另用 `platform read --summary`，缺本端授权不读相应资料。
 
+已获本工具独立管理授权的综合本人用 `platform roster --role 开发` 预演已有任命的本端登记，`platform training --role 开发` 只查进度。原交代与回执分别用 `platform brief` 和 `platform evidence`，见 [Skill 说明](SKILL.md)。缺受管、客户端或有效派单原表时停在缺项提示，不创建权限或补发。
+
 “找开发下负责记忆的专项，未核身份不要发消息。”在 Codex 本机已建好受管名册时可查以下入口。`find` 的两个位置参数是主管与任务词。旧格式或证据不全时保持待核。
 
 ```powershell

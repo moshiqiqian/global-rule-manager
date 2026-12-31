@@ -147,6 +147,99 @@ function twoRoles(t,project,role='开发'){
  write()
  return {child,parent,master,write,pins,put,center,env,run,file,db}
 }
+test('本端登记和培训只认本端直属与原件，跨线程、复用凭据和过期授权不能通过',t=>{
+ const {child:r,parent,master,pins,put,write,center,env,run,file}=twoRoles(t,'综合')
+ r.required='v1'
+ r.status='待核'
+ const brief=path.join(parent.path,'交代.md'),evidence=path.join(parent.path,'原始回件.json')
+ const body='仅核本端 `project` 中文\r\n'
+ fs.writeFileSync(brief,body)
+ const directory=path.join(center,'platforms',tool,'dispatch','register',tool)
+ const role=['--role',r.project]
+ const commands={roster:['roster',...role],training:['training',...role],
+  brief:['brief',...role,'--file',brief,'--handoff','msg_delivery'],
+  evidence:['evidence',...role,'--file',evidence]}
+ const apply=(args,token)=>[...args,'--apply','--expect',token]
+ const submit=args=>{
+  const preview=run(args,env)
+  assert.equal(preview.wouldWrite,true,JSON.stringify(preview))
+  const result=run(apply(args,preview.token),env)
+  assert.equal(result.applied,1)
+  assert.equal(result.permissionsGranted||result.sent,false)
+  assert.equal(run(args,env).wouldWrite,false)
+  return result
+ }
+ master.platform='codex';write()
+ const blocked={...env,BLOCK:JSON.stringify([directory,brief,evidence,path.join(center,'state')])}
+ for(const cmd of Object.values(commands)){
+  const v=run(cmd,blocked)
+  assert.match(v.missing.join(','),/独立管理授权/)
+  assert.equal(v.dispatchable,false)
+ }
+ master.platform=tool;r.managerKey=r.key;write()
+ assert.equal(run(commands.roster,env).reusable,false)
+ r.managerKey=parent.key;write()
+ for(const [dest,empty] of [['global/managed-sessions.json',{entries:[]}],['state/client-roster.json',{entries:[]}],
+  ['management/从对话派单表.json',{schema:2,rows:[]}]]){
+  put(dest,empty)
+  const refused=run(commands.roster,env)
+  assert.equal(refused.applied,0)
+  assert.equal(refused.registryChanged,false)
+  assert.ok(!refused.token&&!refused.dispatchable)
+  assert.equal(fs.existsSync(directory),false)
+  write()
+ }
+ put('global/managed-sessions.json',{entries:pins.slice(0,1)})
+ assert.equal(run(commands.roster,env).reusable,false)
+ write()
+ const current=run(commands.roster,env)
+ master.revoked=true;write()
+ run(apply(commands.roster,current.token),blocked,false)
+ assert.equal(fs.existsSync(directory),false)
+ delete master.revoked;write()
+ const old=path.join(center,'management','从对话派单表.json'),bytes=fs.readFileSync(old)
+ const dest=path.join(directory,'00000001.json')
+ run(apply(commands.roster,current.token),{...env,FAIL_FILE:dest},false)
+ assert.equal(fs.existsSync(dest),false)
+ assert.equal(submit(commands.roster).registered,true)
+ const plan=run(commands.brief,env)
+ assert.equal(plan.bodySha256,sha(body))
+ fs.appendFileSync(brief,'不同原件')
+ run(apply(commands.brief,plan.token),env,false)
+ fs.writeFileSync(brief,body)
+ assert.equal(submit(commands.brief).training,false)
+ run([...commands.brief.slice(0,-1),'msg_another'],env,false)
+ assert.match(run(commands.training,env).status,/待核回执/)
+ const d={id:'msg_delivery',from_handle:parent.address,to_handle:r.address,bodySha256:sha(body),status:'delivered',at:'2026-01-01T00:01:00.000Z'}
+ const p={id:'msg_student',from_handle:r.address,to_handle:parent.address,replyTo:d.id,at:'2026-01-01T00:02:00.000Z'}
+ const v={id:'msg_verdict',actor:parent.address,target:r.address,delivery:d.id,reply:p.id,verdict:'通过',at:'2026-01-01T00:03:00.000Z'}
+ const doc={platform:tool,role:r.project,generation:1,instanceId:r.instanceId,version:r.required,delivery:d,reply:p,approval:v}
+ const save=changes=>fs.writeFileSync(evidence,JSON.stringify({...doc,...changes}))
+ for(const change of [{platform:'codex'},{instanceId:'other'},{generation:2},{version:'v0'},
+  {delivery:{...d,bodySha256:sha('已改')}},{reply:{...p,replyTo:undefined,thread_id:d.id}},
+  {reply:{...p,replyTo:'msg_other'}},{reply:{...p,from_handle:parent.address}},
+  {delivery:{...d,status:'accepted'}},{approval:{...v,id:p.id}},{approval:{...v,actor:r.address}},{approval:undefined}]){
+  save(change)
+  run(commands.evidence,env,false)
+ }
+ save({})
+ assert.equal(submit(commands.evidence).training,true)
+ assert.equal(run(commands.roster,env).wouldWrite,false)
+ const q=['find',...role,'--handoff',d.id,'--reply',p.id]
+ const status=run([...q,'--summary'],env)
+ assert.ok(status.dispatchable&&status.training&&status.correlated)
+ assert.equal(run([...q,'--expect',status.version],env).address,r.address)
+ assert.equal(run([...q.slice(0,-1),'msg_other'],env).dispatchable,false)
+ assert.deepEqual(fs.readFileSync(old),bytes)
+ assert.equal(JSON.parse(fs.readFileSync(file)).calls,0)
+ assert.equal(fs.readdirSync(directory).length,3)
+ assert.ok(fs.readdirSync(directory).every(f=>!fs.readFileSync(path.join(directory,f),'utf8').includes('中文')))
+ r.required='v2';write()
+ assert.equal(run(q,env).dispatchable,false)
+ run([...q,'--expect',status.version],env,false)
+ master.revoked=true;write()
+ assert.equal(run(q,blocked).dispatchable,false)
+})
 test('正式派单与原号回信分判，未登记不借权，已验只向本端直属按版本返回地址',t=>{
  const {child:r,parent,master,write,center,env,run,file,db}=twoRoles(t,'综合')
  const blocks=['外置记忆','conversations','state/bindings','state/group-sources','共享记忆']

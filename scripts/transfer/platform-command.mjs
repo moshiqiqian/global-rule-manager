@@ -7,6 +7,8 @@ import {platforms,detect,platformAdapter,verifiedScope,anchor,describe,demand} f
 import {publish} from './offline-io.mjs'
 
 const options={
+ roster:['role','apply','expect'],training:['role'],
+ brief:['role','file','handoff','apply','expect'],evidence:['role','file','apply','expect'],
  find:['role','handoff','reply','summary','expect'],
  status:[],init:['apply','expect','roles','blank','hosted','binding-only','native'],read:['item','expect','summary'],coordinate:['file'],backup:['batch','apply','expect'],
  verify:['archive'],restore:['archive','batch','apply','expect'],undo:['receipt','batch','archive','apply','expect'],tasks:[]
@@ -32,7 +34,7 @@ export function initialize(ctx,o){
 }
 
 export async function platformCommand([action='status',...args]){
- ensure(Object.hasOwn(options,action),'请选择 platform status、init、read、find、coordinate、tasks、backup、verify、restore 或 undo')
+ ensure(Object.hasOwn(options,action),'请选择 platform '+Object.keys(options).join('、'))
  const keys=['platform','manager','workspace','sandbox',...options[action]]
  const spec=Object.fromEntries(keys.map(k=>[k,{type:['apply','summary','roles','blank','hosted','binding-only','native'].includes(k)?'boolean':'string'}]))
  const {values:o,tokens}=parseArgs({args,options:spec,strict:true,tokens:true})
@@ -54,9 +56,10 @@ export async function platformCommand([action='status',...args]){
  ensure(!o.platform||platforms.includes(o.platform),'未知平台')
  try{hint=detect(o.platform)}catch{return pending('请核实本机 Orca 当前对话及唯一工作区')}
  if(hint.reason)return pending(hint.reason)
- ensure(hint.platform==='codex'||['status','init','read','coordinate','find'].includes(action),'本工具未接入任务、归档或迁移权限')
- if(action==='find')ensure(!o.sandbox&&hint.platform!=='codex','请在本端原对话核查，Codex 沿用原有 find')
- try{ctx=verifiedScope(await platformAdapter(hint.platform,o,action))}
+ const personnel=options[action].includes('role')
+ ensure(hint.platform==='codex'||personnel||['status','init','read','coordinate'].includes(action),'本工具未接入任务、归档或迁移权限')
+ if(personnel)ensure(!o.sandbox&&hint.platform!=='codex','请在本端原对话核查，Codex 沿用原有名册入口')
+ try{ctx=verifiedScope(await platformAdapter(hint.platform,o,personnel?'find':action))}
  catch(error){
   const reason=['当前宿主登记不符','当前原生句柄工具待核','原生号字段缺失','当前原生会话不符','宿主目录冲突','需明确宿主工作区存放根与管家根',
    '工具、工作区存放根与管家根不一致','现装入口不能改用其他管家根','当前工作区不在明示的项目根'].includes(error.message)?
@@ -68,15 +71,15 @@ export async function platformCommand([action='status',...args]){
    files:'platform init --roles',binding:'platform init',native:'platform init --native',
    read:'platform read --summary',coordinate:'platform coordinate --file 仅分级，不派发',
    ...(hint.platform==='codex'?{}:{formal:'正式协调缺本端受管派单与在岗授权适配',
-    roster:'仅核现有登记，不建册',find:'platform find --role 岗位 --summary，核本端职责、接续依据与正式派单资格',
-    brief:'缺已核直属、职责和交代入口',training:'缺本端在用培训登记与写权限',
-    evidence:'缺原始回执、直属及本端写入口'})}}
+    roster:'platform roster --role 岗位，按现行授权登记直属主岗，不授职',find:'platform find --role 岗位 --summary，核本端职责、接续依据与正式派单资格',
+    brief:'platform brief 核原交代文件，不发送',training:'platform training 查本端当期要求和凭据',
+    evidence:'platform evidence 由本端直属登记已有送达、直接复述和验收原证'})}}
   ctx.recheck()
   return view
  }
- if(action==='find'){
+ if(personnel){
   const {findRole}=await import('./platform-find.mjs')
-  return findRole(ctx,o)
+  return findRole(ctx,o,action)
  }
  if(action==='init'&&o.roles){
   const {initializeRoles}=await import('./platform-init.mjs')

@@ -20,6 +20,16 @@ description: "工作区与记忆管家。响应准备迁移、恢复迁移、初
 
 Antigravity 或 OpenCode 的综合本人在原项目用 `platform find --role 开发 --summary` 查本端独立主岗。只在需要核对已留的原交代与回件时，两项一起追加 `--handoff <原消息号> --reply <原回件号>`。仅凭当期受管轨迹的直接配对核实，不能凭线程、受理或回信认定通过。`candidate` 是位置候选，`reusable` 只表示可沿用原号。仅 `dispatchable=true` 时按相同参数去掉 `--summary` 并加 `--expect <完整 version>` 复核后在本机取地址。仅在原授权内用原生交接，已办不重发。查询不发送、不登记、不代签。按组读取另核本人显式组权。
 
+本端综合本人可用 `platform roster --role 开发` 预演登记已核直属，用 `platform training --role 开发` 查当期版本及状态。仅在原授权已覆盖该工具且受管、客户端和正式派单原表齐备时，才可在本端派单目录首次追加关联记录。三个原表均不新建、不改写。授权方核在用综合管理权，名册维护人核双方的本工具受管项、客户端和直属任命，直属核原交代与验收。任一缺证按 `missing` 补原依据，不能借其他工具的登记。
+
+已有交代用 `platform brief --role 开发 --handoff <原消息号> --file <原交代绝对路径>` 核 UTF-8 原件，只记号和摘要。用 `platform evidence --role 开发 --file <原回执绝对路径>` 核送达、本人直接复述和直属验收。文件限当前综合项目内。登记、交代和回执先预演，仅经有权直属核原件后，按同一参数追加 `--apply --expect <当次 token>`。程序核字段关联，不鉴定外部原件真伪，不发信、不代签。原生收件箱中的线程、标题或受理均不证明直接回复。
+
+原交代为 `.md` 或 `.txt`。回执 JSON 按原件核对 `platform, role, generation, instanceId, version` 和以下三项。仅接受可追溯的直接对应关系，缺字段保留待核，不手填猜测。三项的 `id` 为不同的原消息号，`at` 为精确到毫秒、以 Z 结尾的 UTC 时间。
+
+- `delivery` 含 `id, from_handle, to_handle, at, status, bodySha256`，须已送达（`delivered`），正文摘要按原始字节计算。
+- `reply` 含 `id, from_handle, to_handle, at, replyTo`，收发双方反向，直接回复原交代。
+- `approval` 含 `id, actor, target, at, delivery, reply, verdict`，直属和目标按原地址，所引两号须分别对应前两项，原结论为“通过”或“未通过”。只有当期通过并重新核准派单地址才可办正式任务。
+
 按 `status` 的 `capabilities` 分项接续。`platform coordinate --file` 只在本人项目内读取明确指定的四档直答 JSON，不代替正式协调。缺本端名册、直属、培训或回执写入能力时，不借旧 Codex 的 roster、brief、training、evidence、find 补缺，不改任务与计划。
 
 独立副本按[本机平台隔离](references/本机平台隔离.md)明确 `--workspace` 与 `--manager`。已登记的 Codex 仍按原件查 `platform read`，用 `platform tasks` 核对本期本端证据。`platform backup`、`verify`、`restore`、`undo` 依手册逐项核文件、实际根和回退范围。公共任务一次占位，专属任务与个人、组内、派单和归档分域，外部资料须按件授权。

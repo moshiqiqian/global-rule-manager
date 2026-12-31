@@ -1,10 +1,11 @@
-// Resolve a current primary role, never create a registration or send a message.
+// Only the verified local supervisor can consult an assigned primary role.
 import {ensure} from '../engine/roots.mjs'
 import {digest,unique} from '../engine/codex-local.mjs'
 import {demand} from '../engine/platform-scope.mjs'
 import {roleRegistry,management,reportsTo} from '../memory/platform-roles.mjs'
 import {inspectTrail,ready,scope} from './training-proof.mjs'
 import {rolePosition,confirmPosition} from './platform-orca.mjs'
+import {ledger,maintain} from './platform-register.mjs'
 const original=id=>typeof id==='string'&&/^msg_[a-zA-Z0-9_-]{1,120}$/.test(id)
 const offices=['开发','质检','测试','杂活','调度']
 
@@ -26,18 +27,26 @@ function assess(s,o){
  if(!view.candidate)view.missing.push('缺本端唯一 Chat 及末端原生号')
  let reason='缺本端独立管理授权'
  const proof=[state,o.handoff,o.reply]
- let address
+ let address,book
  try{
   const manager=management(s,a.provider)
   ensure(manager.key===a.key,reason)
   reason='缺本端受管、客户端、派单或退役登记'
-  const {rows,subject,schema}=roleRegistry(s,a)
+  const {rows,subject,schema,managed}=roleRegistry(s,a)
+  reason='受管登记为空，请管理维护人先核本端综合和目标的受管原件'
+  ensure(managed.entries.some(e=>e.platform===a.provider),reason)
+  reason='缺明确本端的有效派单原表，请维护人核原任命、直属、实例和当期职责'
+  ensure(schema===2&&rows.some(r=>r.platform===a.provider&&r.active===true),reason)
+  reason='缺综合受管原件，请本端受管名册维护人核对'
+  ensure(unique(managed.entries,e=>e.key===a.key&&e.platform===a.provider),reason)
   reason='缺本端综合本人受管、客户端及在用主岗对应'
   const master=subject(a.key)
   ensure(master.pin.label==='综合'&&master.row.name==='综合'&&master.row.project==='综合'&&master.row.id===a.id,reason)
   reason='缺本端唯一在用项目主岗和正式职责'
-  const r=unique(rows,r=>r.platform===a.provider&&r.active===true&&r.project===o.role&&r.name===o.role)
+  let r=unique(rows,r=>r.platform===a.provider&&r.active===true&&r.project===o.role&&r.name===o.role)
   ensure(r&&r.id!==a.id&&typeof r.duty==='string'&&r.duty.trim(),reason)
+  reason='缺目标受管原件，请本端受管名册维护人核对'
+  ensure(unique(managed.entries,e=>e.key===r.key&&e.platform===a.provider),reason)
   reason='缺目标受管、客户端、当前工作区实例或直属关系'
   const target=subject(r.key)
   ensure(target.pin.label==='其他'&&target.pin.project===o.role&&target.pin.scope==='general'&&
@@ -56,6 +65,12 @@ function assess(s,o){
   proof.push(manager,master,target)
   reason='缺当期派单表或原代次、直属和凭据轨迹有冲突'
   ensure(schema===2&&!inspectTrail(r,rows),reason)
+  reason='本端登记或培训凭据与当期授权有冲突，请直属核原件'
+  const current=ledger(s,manager,master,target,rows)
+  r=current.row
+  view.registered=current.registered
+  proof.push(current.head)
+  book=current
   view.training=ready(r)
   if(o.reply){
    const direct=unique(r.history,e=>e.scope===scope(r)&&e.version===r.version&&e.review&&
@@ -77,14 +92,20 @@ function assess(s,o){
   view.dispatchable=true
   address=r.address
  }catch{view.missing.push(reason)}
- return {view,address,version:digest([s.version,view,proof])}
+ return {view,address,book,version:digest([s.version,view,proof])}
 }
 
-export function findRole({scope:s,recheck},o){
+export function findRole({scope:s,recheck},o,action='find'){
  demand(s)
  ensure(!s.sandbox&&s.principal?.name==='综合'&&offices.includes(o.role)&&
   (!process.env.ORCA_ENVIRONMENT||process.env.ORCA_ENVIRONMENT==='local')&&!process.env.ORCA_PAIRING_CODE,
   '仅限本机已核综合本人按独立项目核开发、质检、测试、杂活或调度')
+ if(action!=='find')return maintain(s,o,action,()=>{
+  recheck();demand(s)
+  const {view,book,version}=assess(s,{role:o.role})
+  recheck();demand(s)
+  return {view,book,version}
+ })
  ensure((!o.handoff&&!o.reply)||(original(o.handoff)&&original(o.reply)&&o.handoff!==o.reply),
   '原交代和回信须同时提供不同的原始消息号')
  const first=assess(s,o)
