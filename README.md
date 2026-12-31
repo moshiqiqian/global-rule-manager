@@ -142,15 +142,49 @@ node --no-warnings "$skill/scripts/keeper.mjs" coordinate
 
 在已核工作区运行 `node --no-warnings "$skill/scripts/keeper.mjs" coordinate --helpers` 看限制和示例。按[申请预演](references/调度项目.md#助手申请预演)填写草案，再追加 `--file "$file"`。检查 waves、相对写域、依赖和待核项。预演不占位、不建聊。调度统一管理全工作区的执行并发和保留会话，执行最多四项，默认保留最多四席。排队不占位。先按原单、项目、唯一直属、职责及隔离范围查复用，增量交代后核本人复述与验收。单项完成只释放执行位，空闲和待核仍算保留。只有满额且有新需求无匹配时才按最久闲置的合格对象腾位，或在整个项目交付验收、资料保全和依赖结清后[逐号清理](references/临时助手.md#逐项清理)。重启先查原操作，未决不超开。当前两端未证安全单删，条件到达时由调度沿原单一次交综合。
 
-**我想修一处问题，什么时候需要完整回归？** 可复现、边界清楚、直接影响局限且风险可控的小修，原主管可直办。至少保留原例、修正、影响、自测和同名独立验收。范围变化或重大风险立即升级。大修由调度统一需求版本，查回自上次基线以来的小修及遗留，协调并行准备与同版独检。按[分级验收与原单重启](references/分级验收.md)准备第二版草案。用 `coordinate --resume <原单号> --project <项目代码>` 查当前版本、缺项和北京时刻。同一单增加范围时用 `coordinate --resume <原单号> --project <项目代码> --amend <变更文件绝对路径>`，先核 `proposal` 关联的授权原消息、前后范围、台账摘要和受影响步骤，再由有权主管按原单确认。`--resume` 单独使用只查阅。变更不给任何人新增权限。私有回执与审批不随迁。
+**我只改了一处，要验证到什么程度？** 先判断改动会改变谁能读什么、程序执行什么，以及失败时能否回退。单行配置也按实际后果判断。混合改动只提升受影响部分。
 
-**我只改了一处，哪些用例要重跑？** 在原单查 `assessment.checklist` 和上次同名独检原件。逐例登记版本、范围、变更模块、依赖、负责人和依据。独验通过且无影响的只引原证，计入 `carried`。缺证、未过或依赖受影响的列在 `required`，补实测后看 `remaining`。质检接单、变更、复验前先查能否并行，优先复用同权助手。按[原单回执](references/分级验收.md)核交回和直属验收。固定同名岗独立判断，主管另核放行。
+| 改动 | 需要做什么 |
+|---|---|
+| 纯文字 | 维护人核冲突、去重，请适用身份实际读回。未读记录“生效待核”，无需另派独检。 |
+| 可复现、影响局限、可回退的小修 | 开发复现、修复和自测，两主管沿原单交接一次，同名质检在同版快核原问题及直接影响。只记版本、复现步骤、自测结果、独立结论。 |
+| 普通功能 | 开发自测，测试在获准真实环境用隔离数据走用户流程，质检对照需求和实证补缺。 |
+| 核心架构、权限和数据安全或现实重大风险 | 完整独验关键链路、保护措施和失败回退，重大风险先预警保全。 |
+
+需要分辨时用现有 `coordinate --file` [只读分级示例](references/分级验收.md)。可直接按原单办理，不强制另建台账。无影响且已独验通过的只引原证。轻微、罕见的附加风险记建议，现实重大风险再罕见也要验证。缺证只补相关项，假设不自动扩测。
+
+**已有正式验收记录如何查回？** 用 `coordinate --resume <原单号> --project <项目代码>` 查版本、`assessment.checklist` 和原独验依据。`carried` 只引用，`required` 要核实，`remaining` 列未齐项。同单获准变更再用 `--amend`。固定配对、联合查因、主管放行及授权条件保持。
 
 **我收到了紧急变更，怎样查漏？** 仍用原单的 `coordinate --resume` 读取 `assessment.stages`。接单、范围变化和提交后复验前分别留证。`stageGaps` 标出未核时点。质检须在首项完成前评估，未逐项报完成时以实现交齐为界。复验应在送验后、首次验证交接前评估。同秒按原单顺序判断，`cutoff` 是错过的截止事件，`late` 只记迟报。可先交风险和变更，但不得事后倒填接单。开发自测、助手交回和直属验收都不能抵扣固定岗独验。主管放行也要有单独原件。遇到旧记录冲突，保留原日志并交主管核对，勿另起原单。
 
 **原有分工怎么用？** 先按用户指定办理。简单问题直接答，单岗直办，跨组、可并行或需调配的复杂任务默认由综合项目的调度主管协调，直达主管保留交付责任。请参照[复杂任务调度](references/复杂任务调度.md)准备草案。直达开发、质检、测试或杂活主管时保留原主管，由独立登记确定唯一归属。固定开发专项执行，质检同名专项独立验证，依赖中有临时中转也须匹配。旧错单保留待核。原主管从本项目的工作区运行 `node --no-warnings "$skill/scripts/keeper.mjs" coordinate --file <草案绝对路径>` 预演，调度本人复核后才可确认本地登记。用 `coordinate --resume <原单号>` 按事件续办，有阻塞只暂停相关步骤。无参入口只核前提。没有完整原生证据时 `enabled=false`，台账仅记录经人工复核的依据，不建聊、不派发、不能代验。结束后由直属核实回执和待办，留存来源、角色、绑定与回报证据，再按权限核实停用。关闭标签不等于删除，不清除旧史。详见[调度项目](references/调度项目.md)。
 
 ## 规则与记忆
+
+**我想核对本机 Codex 本人真正能读到的内容。** 在自己的正式对话里，从已核的项目目录运行。若程序在同级 `AI管家/Skill/global-rule-manager`，可直接使用下方示例。独立程序副本只更改 `$skill`，两个数据根始终取同一获准环境。目录仅提出候选，程序在访问资料前核当前宿主、会话、项目、工作区及实例，再核本人登记、直属和组内权限。
+
+```powershell
+# 在 codex 下的项目根执行，例如 codex/开发
+$ws = Split-Path -Parent (Get-Location).Path
+$mgr = Join-Path (Split-Path -Parent $ws) 'AI管家'
+$skill = Join-Path $mgr 'Skill/global-rule-manager'
+$reader = Join-Path $skill 'scripts/resolve-rules.mjs'
+$readArgs = @('--lessons','--workspace',$ws,'--manager',$mgr)
+$me = node --no-warnings $reader @readArgs | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $me.mode -ne 'codex-local') { throw '本人或本机环境待核' }
+$me.items | Select-Object id,status,version
+$me.groups | ForEach-Object { $_.documents | Select-Object id,status,version }
+$me.pending
+# 仅本人在本地查看。换成刚列出的编号即可核另一份原件。
+$doc = node --no-warnings $reader @readArgs --document M02 --expect $me.version | ConvertFrom-Json
+if ($LASTEXITCODE -eq 0) { $doc.document.text }
+```
+
+本人规则为 `C01`，个人记忆为 `M02`。从 `groups[].documents` 选择适用原件，例如开发与质检的 D01、D02，或测试的 TS01、TS02。用 `groups[].rules` 查看获准共享节。只在本人环境查看正文，不把私人输出放进工单。旧共享页为空时仍按当期原件判断，不刷新。找不到唯一共享节或存在不明授权时保留待核，不以旧文替补。没有项目约定仅列 `pending` 的 `project`，不代建。历史分列不授予权限。`pendingRefresh` 表示索引未刷新，原件是否读到看编号和版本。确认经验条数为零也可以有记忆文件。
+
+标准安装可省略成对根参数，仅用 `--lessons`。版本变化时重新按本人查回整份结果，禁止借用旧版本或他人的编号。只定位路径或核对登记不代表读到了正文。本机布局冲突时只用已核的本人入口，不用全局刷新、后台任务或其他命令探路。
+
+### 资料放在哪里
 
 | 我想保存的内容 | 建议位置 | 谁能使用 |
 |---|---|---|
@@ -164,7 +198,7 @@ node --no-warnings "$skill/scripts/keeper.mjs" coordinate
 1. 由维护人在当前规则中心的 `外置记忆/开发与质检` 维护规则和注意事项两份正本，记录来源编号、适用范围、例外、验证步骤与版本。综合、测试、报价是其他可能的业务组，无须为每位成员或每个组预建材料。
 2. 在已核的本机 `global/session-groups.json` 让开发与质检使用同一个 `development` 组，主管及成员使用完整稳定身份，独立核实两个项目的主管路线和同名配对。按[外置共享与整理](references/外置共享.md)在 D01 的 `### 共享 rule flow1 group` 下写 `- 要点：先核清变更范围` 及详情。D02 按例外、经验分节。维护人只改原件一次，运行 `node scripts/group-source.mjs --group development` 预演，核准后追加 `--apply --expect <本次token>`。成员用 `resolve-rules.mjs --lessons` 查版本，按 references 中的编号和完整版本用 `node scripts/source-detail.mjs --group development --id flow1 --version <版本>` 查详情。原件变更须重核，撤回用 `--revoke` 预演再确认。旧节独有内容先保留，只有带 `--prune` 确认才整理可证明的副本。同文和“独立条款”标签都不能证明语义独立。清退前按整节核查前后指代、同级限制和跨项例外。任一处含混就保留整节，按预演行号和理由复核。升级后重新预演，已完成的操作仍按原令牌核证回退。注释和代码示例不分发。旧直发规则索引须在权限核实后由综合刷新，原件解析有歧义先停办。调度只按授权读取适用公共条款。
 3. 授权的综合管理对话核实清单、来源及人员差异后，可在其工作区运行 `node --no-warnings "$skill/scripts/manage-sessions.mjs" --sync-groups`。这是写操作。换机先重绑，再按当前授权重建共享索引。
-4. 开发与质检分别用自己的会话运行下列查询。核对 `scopeIds`、组来源、版本、`pendingRefresh` 和可读案例。`rules` 是适用规则，`experiences` 是参考经验，`confirmed` 表示仍有效的逐项决定。规则命中不能证明经验已获准。重复刷新不得重复条目。
+4. 开发与质检分别用自己的会话查询。本机直读按上文核对 `items`、`groups[].documents` 和 `rules`。完整索引环境另核对 `scopeIds`、`experiences` 和 `confirmed`。规则命中不能证明经验已获准。
 
 ```powershell
 node --no-warnings "$skill/scripts/resolve-rules.mjs" --lessons

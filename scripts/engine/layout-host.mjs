@@ -5,7 +5,7 @@ import {sha,same,checked,ensure} from './roots.mjs'
 
 const text=x=>typeof x==='string'&&x.trim()===x&&!!x
 const unique=(list,reason)=>{ensure(list.length===1,reason);return list[0]}
-export function worktree(){
+export function worktree(allowedWorkspace){
  const id=sessionId(process.env.ORCA_AGENT_SESSION_ID)
  const [p]=hostResult('agent','show','orca_session_id:'+id).places
  const list=hostResult('worktree','list')
@@ -28,6 +28,10 @@ export function worktree(){
    main.displayName===project.displayName&&path.basename(main.path)===main.displayName&&
    !main.parentWorktreeId&&new Set(siblings.map(x=>x.instanceId)).size===siblings.length,'项目主工作区绑定不符')
   if(tree){
+   // Bound the native paths lexically before the first filesystem probe.
+   if(allowedWorkspace)ensure(t===main&&path.isAbsolute(t.path)&&path.normalize(t.path)===t.path&&
+    same(allowedWorkspace,path.dirname(t.path))&&['综合','开发','质检','测试','杂活','调度'].includes(main.displayName),
+    '当前工作区不在明示的项目根')
    for(const dir of [t.path,main.path])ensure(fs.statSync(checked(dir)).isDirectory()&&
     list.worktrees.filter(x=>same(x.path,dir)).length===1,'当前工作区位置不唯一，候选 '+dir)
   }
@@ -59,5 +63,6 @@ export function worktree(){
   const match=one(row,true)
   ensure(row.isMainWorktree&&pin===sha(JSON.stringify(['local',match.setup,match.project,match.root,match.instance])),'原始环境实例已变，暂停读取')
  }
- return {...main,owner,proof,hierarchy,origin,current:w.path,child:!w.isMainWorktree}
+ return {...main,owner,proof,hierarchy,origin,current:w.path,child:!w.isMainWorktree,
+  ...(allowedWorkspace?{localRows:list.worktrees}:{})}
 }

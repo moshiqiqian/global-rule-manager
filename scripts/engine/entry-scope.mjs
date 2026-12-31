@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {worktree} from './layout-host.mjs'
+import {localRequest} from './local-request.mjs'
 import {sha,same,checked,ordinary,ensure,insideRoot,layouts,useEnvironment,approveLayout,bindingOf,standardRoots,keys} from './roots.mjs'
 
 const projects=new Set(['综合','开发','质检','测试','杂活','调度'])
@@ -143,12 +144,13 @@ function setup(command,args){
 // 一次进程只选择一次环境。只读校验 ZIP 不依赖宿主或用户目录。
 const entry=process.argv[1]?.endsWith('.mjs')&&fs.existsSync(process.argv[1])&&fs.realpathSync(process.argv[1])
 const here=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
+const localRead=entry&&path.relative(here,entry)==='resolve-rules.mjs'&&localRequest(process.argv.slice(2),entry)
 if(entry&&insideRoot(here,entry)){
  const name=path.relative(here,entry).split(path.sep).join('/')
  const cmd=name==='keeper.mjs'?process.argv[2]:name
  try{
   if(cmd==='verify'||cmd==='prepare'&&process.argv.slice(3).includes('--from'))useEnvironment({verify:true})
-  else if(!['handover','plan','switch','stage','revert'].includes(cmd)||layouts(os.homedir()).length)setup(cmd,process.argv.slice(3))
+  else if(!localRead&&(!['handover','plan','switch','stage','revert'].includes(cmd)||layouts(os.homedir()).length))setup(cmd,process.argv.slice(3))
  }catch(e){
   console.error('环境待核，未自动套用其他布局。'+e.message)
   process.exit(1)

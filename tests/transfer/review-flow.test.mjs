@@ -86,6 +86,28 @@ test('原问题可复现、边界及风险均有据才直办。异常时区、�
  assert.throws(()=>x.add('pushed',{tree,authorization:digest('not enough')}))
 })
 
+test('本机实用验收仅筛新增建议，现实重大风险和缺证定向复核，不冲销原例',()=>{
+ const x=world()
+ x.run(x.input({...spec('local','minor'),backlog:['known']}))
+ x.parallel('intake')
+ for(const office of x.state.required)x.add('ack',{office,scope:x.state.scope})
+ const row=(id,source,severity='normal')=>({id,normal:'本人读取规则',exception:'根不符',expected:'读取其他目录前拒绝',
+  basis:{source,severity,rare:true,impact:'本机读取',reason:'核首访记录和原件摘要'}})
+ const proposals=[row('other','hypothesis'),row('minor','risk','minor')]
+ const design=cases=>x.add('scenario',{office:'质检',cases})
+ assert.throws(()=>design(proposals))
+ design([...proposals,row('known','risk','minor'),row('daily','usage'),row('real','incident'),
+  row('safety','risk','major'),row('check','gap'),row('agreed','request','minor')])
+ const view=x.implement()
+ assert.deepEqual(view.assessment.advisory.map(a=>a.id),['other','minor'])
+ assert.deepEqual(view.assessment.required,['original','impact','known','daily','real','safety','check','agreed'])
+ const failed=x.measured()
+ failed.results=failed.results.filter(r=>r.id!=='safety')
+ assert.throws(()=>x.add('selftest',failed))
+ x.submit()
+ assert.deepEqual(x.pass().assessment.advisory,view.assessment.advisory)
+})
+
 test('小修直办仍有独立验收。大修以项目上次独验树为界，已验去重，未验不消失',()=>{
  const x=world()
  x.run(x.input(spec('small','minor')));x.prep();x.implement()

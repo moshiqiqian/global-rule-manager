@@ -11,6 +11,9 @@ import {fileOf} from './catalog/catalog.mjs';
 import {remoteSource,serverConfig,serverPlugins,recentServerView} from './server/server-catalog.mjs';
 import {topics,modes,factLabels} from './engine/policy.mjs';
 import fs from 'node:fs';
+import {fileURLToPath} from 'node:url'
+import {localRequest} from './engine/local-request.mjs'
+import {localLessons} from './memory/local-lessons.mjs'
 
 import {loadLookups} from './catalog/lookups.mjs';
 import {toolMap} from './catalog/tool-map.mjs';
@@ -119,4 +122,8 @@ export function resolve(ctx,o={}){
     ...(groups.length&&!reused?{groups}:{}),...(managed?{managed:true}:{}),...(o.management&&isManager(ctx)?{management:{access:'all-sessions',index:'management/全部对话.md',scopes:['general','quote']}}:{}),
     ...(map&&!reused?{map}:{}),...(lessons&&!reused?{lessons}:{}),overrides,issues,expiries,limited,bodyReads:0,contextKey,reused,omitted:reused?rows.length:0};
 }
-main(import.meta.url,()=>resolve(paths(),parse(undefined,['management','map','lessons'],['platform','session','target','topic','skill','task','seen'])));
+main(import.meta.url,()=>{
+  const localRead=localRequest(process.argv.slice(2),fileURLToPath(import.meta.url))
+  if(localRead)return localLessons(parse(undefined,['local','lessons'],['workspace','manager','document','expect']),localRead)
+  return resolve(paths(),parse(undefined,['management','map','lessons'],['platform','session','target','topic','skill','task','seen']))
+})

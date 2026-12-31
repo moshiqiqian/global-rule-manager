@@ -142,6 +142,9 @@ export function assessment(s){
  const pending=pendingJobs(s).map(j=>j.op)
  const required=checklistRows.map(x=>x.id).filter(k=>!carried.includes(k))
  const development=report('development'),independent=report('independent')
+ const advisory=s.designs.flatMap(e=>e.cases.filter(c=>!s.cases.includes(c.id))
+  .map(c=>({id:c.id,office:e.office,receipt:e.id,basis:c.basis,expected:c.expected})))
  return {limit:caseLimit,stages:s.assessments,stageGaps:s.assessments.filter(x=>!x.receipt),checklist:checklistRows,plan:s.matrix,parallel:s.parallel,receipts:s.help,pending,
+  ...(advisory.length?{advisory}:{}),
   required,carried,development,independent,newObserved:development.observed,remaining:development.remaining}
 }

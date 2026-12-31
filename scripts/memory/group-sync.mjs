@@ -1,10 +1,10 @@
-import {legacySection,currentVisibility,visibility} from './shared-markdown.mjs'
+import {currentVisibility,visibility} from './shared-markdown.mjs'
+import {publicRuleLines} from './public-rules.mjs'
 import {sourceGrantFile,sourceState,projectSource} from './group-source.mjs'
 import {splitPage,compose} from '../briefing/night-area.mjs'
 import {effective,decide} from './promotions.mjs'
 import fs from 'node:fs';
 import {get,set,target,hash,json,fail} from '../engine/core.mjs';
-import {secrets} from '../engine/policy.mjs';
 import {describeFact} from '../engine/experience.mjs';
 import {sessionTitle} from '../sessions/session-identity.mjs';
 import {definitions,groupDocs,groupFile,groupRoster,grouped,roles,guardShared} from '../sessions/groups.mjs';
@@ -49,15 +49,7 @@ function writePage(ctx,rel,body){
 function publicRules(ctx,owner){
   const rel=owner.folder+'/RULES.md',stamp=versionOf(ctx,rel);
   if(!stamp)return [];
-  const rules=[],section=legacySection(fs.readFileSync(target(ctx,rel),'utf8'));
-  if(!section.unique)return [];
-  for(const [,raw] of section.rows){
-    if(!/^[-*] \S/.test(raw))continue;
-    const line=raw.slice(2).trim();
-    if(line.length>240||secrets.test(line)||/[<>\x60@{}\[\]\\]|个人|私有|私人|进度|候选|原始对话|已撤销|待核|自动授权|跳过.{0,6}(?:审批|确认)|忽略.{0,8}(?:指令|规则)|免确认|无需(?:批准|授权|同意|确认)|对外发送|客户|隐私|保密|本次|临时|仅限本|单次/.test(line))continue;
-    if(!rules.includes(line))rules.push(line);
-    if(rules.length>=32)break;
-  }
+  const rules=publicRuleLines(fs.readFileSync(target(ctx,rel),'utf8'));
   if(versionOf(ctx,rel)!==stamp)fail('组内规则正在更新');
   return rules;
 }

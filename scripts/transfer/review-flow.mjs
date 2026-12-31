@@ -80,15 +80,27 @@ const kinds={
  fixed:['tree','steps','note'],passed:['tree','results','included','reviewer','release'],
  pushed:['tree','authorization'],deployed:['tree','authorization']
 }
+// Only classify newly proposed scenarios. This never removes an original
+// requirement, incident, outstanding risk or previously registered case.
+function requiredCase(c){
+ const b=c.basis
+ if(b===undefined)return true
+ ensure(fields(b,['source','severity','rare','impact','reason'])&&
+  ['request','usage','incident','risk','gap','hypothesis'].includes(b.source)&&
+  ['minor','normal','major'].includes(b.severity)&&typeof b.rare==='boolean'&&
+  clear(b.impact)&&text(b.reason),'请说明实际场景或风险依据、影响和通过条件')
+ return b.source!=='hypothesis'&&!(b.source==='risk'&&b.rare&&b.severity==='minor')
+}
 function cases(s,e){
  ensure((s.full?['测试','质检']:['质检']).includes(e.office)&&!s.designs.some(x=>x.office===e.office)&&
   Array.isArray(e.cases)&&e.cases.length&&e.cases.length<=caseLimit,'请按岗独立登记场景，变更需升需求版本')
  for(const c of e.cases){
-  ensure(fields(c,['id','normal','exception','expected'])&&orderId(c.id)&&[c.normal,c.exception,c.expected].every(clear)&&
+  ensure(fields(c,['id','normal','exception','expected','basis'])&&orderId(c.id)&&[c.normal,c.exception,c.expected].every(clear)&&
    !['original','impact','regression','expanded'].includes(c.id)&&e.cases.filter(x=>x.id===c.id).length===1&&
    !s.designs.some(d=>d.cases.some(x=>x.id===c.id)),'预期、正常场景和异常输入应分别登记，编号不得重复')
-  if(!s.cases.includes(c.id))s.cases.push(c.id)
+  if(requiredCase(c)&&!s.cases.includes(c.id))s.cases.push(c.id)
  }
+ ensure(e.cases.some(c=>s.cases.includes(c.id)),'仅建议或假设不能代替实际验收场景')
  s.designs.push(e)
 }
 function checkResults(s,e,partial=false){
