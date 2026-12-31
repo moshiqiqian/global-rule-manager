@@ -119,7 +119,7 @@ function folder(center,person){
     scope.scope!=='general'||scope.section||folderFor(scope,ptr.name)!==name)rejected()
  return name
 }
-function view(roots,self,document){
+function view(roots,self,document,partial){
  const {center}=roots,reg=registry(roots)
  const {me,relevant,group}=membership(roots,self,reg)
  const address=folder(center,me),file=name=>path.join(center,address,name)
@@ -130,9 +130,16 @@ function view(roots,self,document){
  if(route.schema!==1||!Array.isArray(route.ids)||!Array.isArray(route.local)||
    !['C01','M02'].every(id=>matches(id)&&route.ids.includes(id))||
    !['RULES.md','memory.md'].every(name=>route.local.includes(name)))rejected()
- const own=plain(file('RULES.md'),'C01','center:'+address+'/RULES.md')
- const memory=plain(file('memory.md'),'M02','center:'+address+'/memory.md')
- const bodies=[own,memory],groups=[],pending=[]
+ const pending=[]
+ // Only a missing file is optional in the platform view. Never relax identity,
+ // source, ACL, redirection or scope checks. The original lessons entry stays strict.
+ function personal(name,id){
+  if(partial&&!exists(file(name))){pending.push(id);return}
+  return plain(file(name),id,'center:'+address+'/'+name)
+ }
+ const own=personal('RULES.md','C01')
+ const memory=personal('memory.md','M02')
+ const bodies=[own,memory].filter(Boolean),groups=[]
  const projectFile=path.join(self.actor.dir,'AGENTS.md')
  if(exists(projectFile))bodies.push(plain(projectFile,'project','project:'+me.project+'/AGENTS.md'))
  else pending.push('project')
@@ -140,7 +147,12 @@ function view(roots,self,document){
  for(const g of relevant){
   try{
    const head=group(g)
-   const docs=groupDocs(g.id).map(({id,locator})=>plain(path.join(center,locator.slice(7)),id,locator))
+   const authorized=groupDocs(g.id)
+   const docs=authorized.flatMap(({id,locator})=>{
+    const source=path.join(center,locator.slice(7))
+    if(partial&&!exists(source)){pending.push(id);return []}
+    return [plain(source,id,locator)]
+   })
    const role=head.key===me.key?'owner':'member'
    const ownerDir=role==='owner'?address:folder(center,head)
    const shared=path.join(center,'state/group-memory',g.id+'-shared.json')
@@ -156,7 +168,9 @@ function view(roots,self,document){
    // authorized group documents remain available without consulting a cache.
    let rules=[],originRead=false,sharedRead=false
    try{
+    if(docs.length!==authorized.length)rejected()
     const origin=role==='owner'?own:plain(path.join(center,ownerDir,'RULES.md'),'owner','')
+    if(!origin)rejected()
     originRead=true
     const section=legacySection(origin.text)
     if(section.unique){
@@ -172,7 +186,7 @@ function view(roots,self,document){
    bodies.push(...docs)
   }catch{pending.push(g.id)}
  }
- const memoryFacts=extract({kind:'记忆',scope:'general'},visibleLines(memory.text).map(x=>x??'').join('\n'))
+ const memoryFacts=extract({kind:'记忆',scope:'general'},visibleLines(memory?.text??'').map(x=>x??'').join('\n'))
  const confirmed=[...new Set(memoryFacts.facts.filter(f=>f.approved&&Object.hasOwn(factLabels,f.fact)).map(f=>factLabels[f.fact]))]
  const selected=document&&bodies.find(f=>f.id===document)
  ensure(!document||selected,'指定原件不在已核范围')
@@ -182,11 +196,11 @@ function view(roots,self,document){
   lessons:{confirmed,candidates:[],external:[],pendingRefresh:true},
   ...(selected?{document:selected}:{}),bodyReads:bodies.length+groups.filter(g=>g.role!=='owner'&&g.originRead).length}
 }
-export function localLessons(o,defaults){
+export function localLessons(o,defaults,{partial=false}={}){
  ensure(o.lessons&&!!o.workspace===!!o.manager,'需 --lessons 和同一环境的两根')
  const roots=pair(o.workspace||defaults.workspace,o.manager||defaults.manager)
  const readOnce=()=>{
-  const who=current(roots),content=view(roots,who,o.document)
+  const who=current(roots),content=view(roots,who,o.document,partial)
   const {document,...basis}=content
   return {content,version:digest([who.key,who.actor.proof,roots,basis])}
  }

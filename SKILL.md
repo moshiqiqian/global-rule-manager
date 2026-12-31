@@ -9,10 +9,12 @@ description: "工作区与记忆管家。响应准备迁移、恢复迁移、初
 
 在当前工具的原项目对话里，保持当前工作目录，把 `$k` 设为已启用 Skill 的 `scripts/keeper.mjs` 绝对路径，运行 `node --no-warnings $k platform status`。先核对 `platform`、`identity`、`workspace` 和 `manager`，向用户说明选中哪个项目、依据和差异。不要根据模型、目录名、环境变量或通用 Orca 号猜身份。身份待核、工具或根不符时停在 `status`，说明 `reason`，请本人从原会话核对，不手填会话号。
 
-只有 `identity=verified` 且工具、工作区与管家根相符，才用同一入口运行 `platform init` 无写预演。首建只列本人 `binding.json`，已存在则复用。经授权才用本次 `--apply --expect <token>` 落盘，随后从原会话重读。预演和绑定均不授予个人记忆、外置规则、组内共享、派单或任务权限。
+本人和两根核符后，用 `node --no-warnings $k platform read --summary` 分看公共正文、本人记忆、组依据、外置和共享的实读结果。回传只给公共版本与可读或缺项，两个空版本不能算匹配。`platform read --item index` 仅供本人看相对定位，不外传。按需用 `--item preference`、`--item personal` 读取唯一公共正本和本人记忆，缺件不借其他端或历史比对稿。
 
-- 已登记的 Codex 可按原权限用 `platform read --item C01` 读取本人规则，`M02` 读取本人记忆。外置规则与共享条目还须核对应组权及当前来源。
-- Antigravity 和 OpenCode 仅支持上述本人绑定，`bindingOnly=true`、`access=false`。Antigravity 已核本人识别及无写预演，OpenCode 仅有隔离验证。两者均不能借用 Codex 的读取、任务或离线初始化入口。
+- Codex 沿用本人登记。按原权用 `--item C01`、`--item M02` 读取本人规则、记忆，按实际组读外置编号和 `group:组标识`。共享只取负责人核准范围内的有效要点。
+- Antigravity 和 OpenCode 按实际项目与原生会话隔离。缺职责映射时不读组内或外置内容，不借用 Codex 的入口、派单或任务。OpenCode 尚无实机读回证据。
+
+用 `platform init` 无写预演，只补四类目录、相对索引和本人绑定。经授权才用本次 `--apply --expect <token>`，随后从原会话读回。目录、变量、索引、预演和绑定均不授予权限，不复制或覆盖原件。
 
 独立副本按[本机平台隔离](references/本机平台隔离.md)明确 `--workspace` 与 `--manager`。已登记的 Codex 仍按原件查 `platform read`，用 `platform tasks` 核对本期本端证据。`platform backup`、`verify`、`restore`、`undo` 依手册逐项核文件、实际根和回退范围。公共任务一次占位，专属任务与个人、组内、派单和归档分域，外部资料须按件授权。
 

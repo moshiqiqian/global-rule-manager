@@ -98,6 +98,45 @@ test('三域同号、同名不复用身份。共用偏好，缺成员或换任�
   assert.throws(()=>readItem(ctx,'memory'))
  }
 })
+test('共同索引只建一次。相同项目名与原生号在各工具及项目间隔离',t=>{
+ const {open}=fixture(t)
+ const list=platforms.map(p=>open(p))
+ const {s,ctx,proof}=list[0]
+ save(under(s.center,'全局规则/AGENTS.md'),'公共正文')
+ for(const {s} of list)save(under(s.profile,'memory.md'),s.platform)
+ for(const {s,ctx} of list){
+  assert.equal(readItem(ctx,'memory').text,s.platform)
+  assert.equal(readItem(ctx,'preference').text,'公共正文')
+  assert.deepEqual(initialize(ctx,{}).directories,[])
+ }
+ const other=verifiedScope(()=>({...proof,project:'second',session:'new'}))
+ assert.notEqual(s.profile,other.scope.profile)
+ assert.equal(readItem(other,'memory').pending,true)
+ assert.equal(readItem(verifiedScope(()=>({...proof,session:'new'})),'memory').text,s.platform)
+ save(under(s.personal,'memory.md'),'旧域另一原件')
+ assert.throws(()=>readItem(ctx,'memory'),/多处/)
+ assert.equal(fs.readFileSync(under(s.profile,'memory.md'),'utf8'),s.platform)
+})
+
+test('索引初始化中身份撤回，已落索引回退，原件不动',t=>{
+ const {manager,base}=fixture(t)
+ const proof={manager,platform:'antigravity',project:'a',session:'s',thread:'t',grant:'g',instance:'i',
+  groups:[],workspace:directory(path.join(base,'one'))}
+ const ctx=verifiedScope(()=>proof)
+ const source=under(ctx.scope.center,'外置记忆/示例.md')
+ save(source,'原文')
+ const plan=initialize(ctx,{})
+ const guide=under(ctx.scope.center,plan.index)
+ const wrapped={scope:ctx.scope,recheck(){
+  if(fs.existsSync(guide))throw Error('撤回')
+  ctx.recheck()
+ }}
+ assert.throws(()=>initialize(wrapped,{apply:true,expect:plan.token}),/撤回/)
+ assert.equal(fs.existsSync(guide),false)
+ assert.equal(anchor(ctx.scope).present,false)
+ assert.equal(fs.readFileSync(source,'utf8'),'原文')
+})
+
 test('相对路径和链接、摘要变化、异端包和无权申请被拒绝',t=>{
  const {open}=fixture(t)
  const a=open('codex'),b=open('opencode')

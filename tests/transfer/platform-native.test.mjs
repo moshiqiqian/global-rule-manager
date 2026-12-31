@@ -7,6 +7,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {platformHint} from '../../scripts/engine/platform-scope.mjs'
+import {keyFor,clientFor} from '../../scripts/engine/codex-local.mjs'
 
 const entry=fileURLToPath(new URL('../../scripts/keeper.mjs',import.meta.url))
 const raw='demo-native'
@@ -28,7 +29,7 @@ test('Orca 是宿主，工具信号仅筛选候选',()=>{
 })
 function fixture(t,platform){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'grm-native-'))
- const manager=path.join(dir,'AI管家'),root=path.join(dir,platform),cwd=path.join(root,'示例')
+ const manager=path.join(dir,'AI管家'),root=path.join(dir,platform),cwd=path.join(root,platform==='codex'?'综合':'示例')
  const app=path.join(dir,'profile'),home=path.join(app,'orca')
  for(const f of [manager,cwd,home])fs.mkdirSync(f,{recursive:true})
  const db=new DatabaseSync(path.join(home,'agent-session-domain.db'))
@@ -49,21 +50,23 @@ function fixture(t,platform){
  const mock=path.join(dir,'host.cjs')
  fs.writeFileSync(mock,`
 const f=require('node:fs'),c=require('node:child_process'),e=process.env
-const name='示例',base=process.cwd(),root={hostId:'local',projectId:'repo:folder',repoId:'folder',path:base}
+const base=process.cwd(),name=require('node:path').basename(base),root={hostId:'local',projectId:'repo:folder',repoId:'folder',path:base}
+const worktreeId=name==='综合'?'folder::'+base:'workspace'
 for(const m of ['lstatSync','readdirSync','readFileSync','openSync','existsSync','mkdirSync']){
  const fn=f[m]
  f[m]=function(p,...args){
-  if(typeof p==='string'&&p.includes('forbidden'))process.exit(77)
+  if(typeof p==='string'&&(p.includes('forbidden')||
+   e.BLOCK&&JSON.parse(e.BLOCK).some(x=>p.toLowerCase().startsWith(x.toLowerCase()))))process.exit(77)
   return fn.call(this,p,...args)
  }
 }
 c.execFileSync=(bin,args)=>{
  if(bin!=='orca'||args.at(-1)!=='--json')throw Error('unexpected tool')
  const cmd=args.slice(0,-1).join(' ')
- const place={kind:'chat',agent:e.MOCK_TOOL,hostId:'local',worktreeId:'workspace',orcaSessionId:'demo-host'}
+ const place={kind:'chat',agent:e.MOCK_TOOL,hostId:'local',worktreeId,orcaSessionId:'demo-host'}
  const responses={
   'agent show orca_session_id:demo-host':{orcaSessionId:'demo-host',kind:'chat',places:e.DUPLICATE?[place,place]:[place]},
-  'worktree list':{worktrees:[{...root,id:'workspace',instanceId:e.INSTANCE||'one',isArchived:false,
+  'worktree list':{worktrees:[{...root,id:worktreeId,instanceId:e.INSTANCE||'one',isArchived:false,
    isMainWorktree:true,displayName:name,projectHostSetupId:'setup'}]},
   'project list':{projects:[{id:root.projectId,kind:'folder',sourceRepoIds:['folder'],displayName:name}]},
   'project setups --host local':{setups:[{...root,id:'setup',kind:'folder',setupState:'ready'}]}
@@ -99,16 +102,18 @@ for(const platform of [tool,'opencode']){
   assert.equal(view.identity,'verified',view.reason)
   assert.equal(view.platform,platform)
   assert.equal(view.workspace,cwd)
-  assert.equal(view.bindingOnly,true)
-  assert.equal(view.access,false)
+  assert.equal(view.readScope,'per-item')
+  assert.deepEqual(run(['read','--summary']).missing,['preference','personal','group','external','shared'])
   const plan=run(['init'])
-  assert.deepEqual(plan.create,['binding.json'])
+  assert.deepEqual(plan.create,['全局规则/索引.json','binding.json'])
+  assert.equal(plan.directories.length,4)
   assert.equal(plan.applied,0)
   const apply=['init','--apply','--expect',plan.token]
   run(apply,{INSTANCE:'replacement'},false)
   assert.deepEqual(fs.readdirSync(manager),[])
   const written=run(apply)
   assert.equal(written.applied,1)
+  assert.equal(written.filesWritten,2)
   assert.equal(written.permissionsGranted,false)
   const file=path.join(manager,plan.paths.personal,'binding.json')
   const bytes=fs.readFileSync(file,'utf8')
@@ -116,6 +121,7 @@ for(const platform of [tool,'opencode']){
   assert.equal(JSON.parse(bytes).platform,platform)
   const again=run(['init'])
   assert.deepEqual(again.create,[])
+  assert.deepEqual(again.directories,[])
   assert.equal(run(['init','--apply','--expect',again.token]).applied,0)
   run(apply,{},false)
   run(['init'],{INSTANCE:'replacement'},false)
@@ -128,7 +134,8 @@ for(const platform of [tool,'opencode']){
   }
   assert.equal(run(['status'],{},true,path.join(root,'forbidden')).identity,'pending')
   assert.equal(run(['status','--platform','codex']).identity,'pending')
-  for(const item of ['C01','group:testing','memory'])run(['read','--item',item],{},false)
+  assert.equal(run(['read','--item','memory']).pending,true)
+  for(const item of ['C01','M02','group:testing','CG01','history','desktop','external:demo'])run(['read','--item',item],{},false)
   record(raw,'wrong')
   assert.equal(run(['status']).identity,'pending')
   record(raw,'workspace','codex')
@@ -142,3 +149,120 @@ for(const platform of [tool,'opencode']){
   assert.deepEqual(fs.readdirSync(manager),[])
  })
 }
+
+test('本人可核但未建绑定时读取公共原件，索引不能赋权，摘要不带私料',t=>{
+ const {run,manager}=fixture(t,tool)
+ const center=path.join(manager,'全局规则管理')
+ const common=path.join(center,'全局规则','AGENTS.md')
+ fs.mkdirSync(path.dirname(common),{recursive:true})
+ fs.writeFileSync(common,'通用示例')
+ const pref=run(['read','--item','preference'])
+ assert.equal(pref.text,'通用示例')
+ assert.equal(run(['status']).initialized,false)
+ const empty=run(['read','--summary'])
+ assert.equal(empty.publicVersion,pref.sha256)
+ assert.deepEqual(empty.missing,['personal','group','external','shared'])
+ const plan=run(['init'])
+ run(['init','--apply','--expect',plan.token])
+ const guide=path.join(center,plan.index)
+ const nav=fs.readFileSync(guide,'utf8')
+ assert.doesNotMatch(nav,/通用示例|demo-|[A-Za-z]:|\.{2}/)
+ const file=path.join(manager,plan.paths.profile,'memory.md')
+ fs.writeFileSync(file,'仅限本人示例')
+ const privateRead=run(['read','--item','personal'])
+ assert.equal(privateRead.text,'仅限本人示例')
+ const summary=run(['read','--summary'])
+ assert.equal(summary.personal,true)
+ assert.doesNotMatch(JSON.stringify(summary),/示例|memory\.md|demo-|全局规则/)
+ assert.equal(JSON.stringify(summary).includes(privateRead.sha256),false)
+ const index=run(['read','--item','index'])
+ assert.equal(index.map.index,'matched')
+ assert.equal(path.resolve(center,index.map.personal),file)
+ assert.deepEqual(index.map.groups,[])
+ assert.equal(index.map.preference,'全局规则/AGENTS.md')
+ fs.writeFileSync(guide,JSON.stringify({personal:'../forbidden',groups:['coordination']}))
+ assert.equal(run(['status']).index,'conflict')
+ run(['init'],{},false)
+ run(['read','--item','CG01'],{},false)
+ assert.equal(run(['read','--item','personal']).text,privateRead.text)
+ fs.appendFileSync(file,' 改动')
+ run(['read','--item','personal','--expect',privateRead.version],{},false)
+ fs.mkdirSync(path.join(center,'global'))
+ fs.writeFileSync(path.join(center,'global','AGENTS.md'),'不同来源')
+ run(['read','--item','preference'],{},false)
+ const changed=run(['read','--summary'])
+ assert.equal(changed.publicVersion,null)
+ assert.equal(changed.personal,true)
+})
+
+test('读正文前拒错根，合法根只打开本人及公共原件，未授组不碰同名资料',t=>{
+ const {run,manager,root}=fixture(t,tool)
+ const center=path.join(manager,'全局规则管理')
+ const plan=run(['init'])
+ const publicFile=path.join(center,'全局规则','AGENTS.md')
+ const own=path.join(manager,plan.paths.profile,'memory.md')
+ const strip=path.join(center,'个人记忆','platforms')
+ const traps=[path.join(strip,'codex'),path.join(strip,'opencode'),path.join(center,'外置记忆'),
+  path.join(center,'共享记忆'),path.join(center,'state'),path.join(center,'platforms','codex'),
+  path.join(center,'global','managed-sessions.json')]
+ const blocked={BLOCK:JSON.stringify(traps)}
+ const write=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,value,{flag:'wx'})}
+ write(own,'本人可用')
+ write(publicFile,' ')
+ write(path.join(traps[2],'综合','综合规则.md'),'同名未授权')
+ write(path.join(traps[3],'platforms',tool,'共享.md'),'撤权旧记录')
+ for(const p of ['codex','opencode'])write(own.replace(path.sep+tool+path.sep,path.sep+p+path.sep),'他端原件')
+ const wrong=path.join(root,'forbidden')
+ run(['read','--item','personal'],{BLOCK:JSON.stringify([center])},false,wrong)
+ assert.equal(run(['read','--summary'],blocked).publicVersion,null)
+ fs.writeFileSync(publicFile,'唯一公共正文')
+ assert.equal(run(['read','--item','personal'],blocked).text,'本人可用')
+ assert.equal(run(['read','--item','preference'],blocked).text,'唯一公共正文')
+ assert.deepEqual(run(['read','--summary'],blocked).missing,['group','external','shared'])
+ for(const item of ['CG01','M02','group:coordination'])run(['read','--item',item],blocked,false)
+})
+
+test('Codex 原登记逐项核实，缺本人文件不挡外置，缺原件不回退生成页',t=>{
+ const {run,manager}=fixture(t,'codex')
+ const thread='11111111-2222-3333-4444-555555555555',key=keyFor(thread)
+ const env={CODEX_THREAD_ID:thread,OPENCODE_SESSION_ID:''}
+ const center=path.join(manager,'全局规则管理')
+ const put=(rel,obj)=>{
+  const file=path.join(center,rel)
+  fs.mkdirSync(path.dirname(file),{recursive:true})
+  fs.writeFileSync(file,typeof obj==='string'?obj:JSON.stringify({schema:1,...obj}),{flag:'wx'})
+ }
+ const name='综合-'+key,folder='conversations/codex/'+name+'/'
+ const pin={platform:'codex',key,day:'2026-01-01',scope:'general',label:'综合'}
+ put('global/managed-sessions.json',{entries:[pin]})
+ put('state/client-roster.json',{entries:[{key,identity:clientFor(host)}]})
+ put('management/从对话派单表.json',{rows:[]})
+ put('global/session-groups.json',{groups:[{id:'coordination',owner:key,members:[]}]})
+ put('global/management.json',{platform:'codex',access:'all-sessions',key})
+ put('global/retired-sessions.json',{items:[]})
+ put('state/bindings/codex/'+key+'.json',{label:'综合',name})
+ put(folder+'scope.json',pin)
+ put(folder+'sources.json',{ids:['C01','M02'],local:['RULES.md','memory.md']})
+ put('global/sources.json',fs.readFileSync(new URL('../../references/lineage.json',import.meta.url),'utf8'))
+ put(folder+'RULES.md','## 组内共享规则\n- 保留核对依据\n## 其他\n- 不应发布')
+ put('外置记忆/综合/综合规则.md','示例原件')
+ const first=run(['read','--summary'],env)
+ assert.deepEqual(first.missing,['preference','personal','external','shared'])
+ assert.equal(run(['read','--item','CG01'],env).document.text,'示例原件')
+ const item=run(['read','--item','group:coordination'],env)
+ assert.equal(item.pending,true)
+ put('外置记忆/综合/综合注意事项.md','示例注意事项')
+ const second=run(['read','--summary'],env)
+ assert.deepEqual(second.missing,['preference','personal'])
+ put(folder+'memory.md','本人原记忆')
+ const me=run(['read','--item','personal'],env)
+ assert.equal(me.document.text,'本人原记忆')
+ const active=run(['read','--item','group:coordination','--expect',me.version],env)
+ assert.deepEqual(active.document.rules,['保留核对依据'])
+ const index=run(['read','--item','index'],env)
+ assert.equal(index.map.personal,folder+'memory.md')
+ assert.equal(index.map.groups[0].sources[0].file,'外置记忆/综合/综合规则.md')
+ run(['read','--item','D01'],env,false)
+ fs.writeFileSync(path.join(center,'global/retired-sessions.json'),JSON.stringify({schema:1,items:[{key}]}))
+ run(['read','--item','personal','--expect',me.version],env,false)
+})

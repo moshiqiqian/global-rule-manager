@@ -49,7 +49,9 @@ node --no-warnings "$skill/scripts/keeper.mjs" coordinate
 
 ## 位置与能力
 
-**本人接入**默认按当前工具核对。`--platform antigravity`、`--platform opencode` 或 `--platform codex` 只能用于核实预期，不能切换身份。若返回 `pending`，按 `reason` 在本人原对话核实宿主与原生记录。Antigravity 和 OpenCode 当前仅支持本人绑定，`access=false` 不代表初始化失败。查看 `initialized` 和 `create` 判断是否已绑定。Codex 登记、记忆和权限不会跨工具继承。
+**本人接入**默认按当前工具核对。`--platform antigravity`、`--platform opencode` 或 `--platform codex` 只能核实预期，不能切换身份。若返回 `pending`，按 `reason` 在本人原对话核实宿主与原生记录。核符后可直接运行 `node --no-warnings "$skill/scripts/keeper.mjs" platform read --summary`。看 `missing` 确认哪一项未能读回。需要看正文时用 `--item preference` 或 `--item personal` 替换 `--summary`。
+
+**四类资料**共用一个全局规则管理目录。全局规则和外置记忆保留唯一正本，组内共享按已核职责引用，本人记忆按工具、项目、原生会话隔离。新建时 `platform init` 预演缺少的目录、相对索引和本人绑定。已有 Codex 登记继续生效，不自动转给同名用户。Antigravity、OpenCode 缺独立组权依据时只能查适用公共部分和本人资料。见[读取与缺项排查](references/本机平台隔离.md#哪些可以读取)。
 
 例如对助手说“先核当前项目和工作区，告诉我为什么选这个父目录。只预演，不安装、不启用任务。”
 

@@ -1,33 +1,38 @@
 import {parseArgs} from 'node:util'
 import {dirname} from 'node:path'
 import {ensure,sha} from '../engine/roots.mjs'
+import {catalogPlan,catalogState} from '../memory/platform-catalog.mjs'
 import {platforms,detect,platformAdapter,verifiedScope,anchor,describe,demand} from '../engine/platform-scope.mjs'
 import {publish} from './offline-io.mjs'
 
 const options={
- status:[],init:['apply','expect'],read:['item','expect'],backup:['batch','apply','expect'],
+ status:[],init:['apply','expect'],read:['item','expect','summary'],backup:['batch','apply','expect'],
  verify:['archive'],restore:['archive','batch','apply','expect'],undo:['receipt','batch','archive','apply','expect'],tasks:[]
 }
 export function initialize(ctx,o){
  const {scope,recheck}=ctx
- const item=anchor(scope)
- const token=sha(JSON.stringify(['init',scope.version,item.present]))
- const report={...describe(scope),token,create:item.present?[]:['binding.json'],applied:0}
+ const plan=catalogPlan(scope)
+ const sign=p=>sha(JSON.stringify(['init',scope.version,p.layoutVersion,p.create,p.directories,p.ids]))
+ const token=sign(plan)
+ const {create,directories,index}=plan
+ const report={...describe(scope),token,create,directories,index,applied:0,filesWritten:0}
  recheck()
- ensure(anchor(scope).present===item.present,'初始化目标发生变化')
+ ensure(sign(catalogPlan(scope))===token,'初始化目标发生变化')
  if(!o.apply)return report
  ensure(token===o.expect,'初始化预演已变化')
- if(!item.present)publish([[item.file,item.bytes]],()=>{},()=>{},[],()=>{},()=>{
+ const changed=create.length>0||directories.length>0
+ if(changed)publish(plan.entries,recheck,()=>{},plan.folders,()=>{},()=>{
+  const done=catalogPlan(scope)
+  ensure(!done.create.length&&!done.directories.length,'目录或索引回读不符')
   recheck()
-  demand(scope)
  })
- return {...report,initialized:true,applied:item.present?0:1}
+ return {...report,initialized:true,applied:Number(changed),filesWritten:create.length}
 }
 
 export async function platformCommand([action='status',...args]){
  ensure(Object.hasOwn(options,action),'请选择 platform status、init、read、tasks、backup、verify、restore 或 undo')
  const keys=['platform','manager','workspace','sandbox',...options[action]]
- const spec=Object.fromEntries(keys.map(k=>[k,{type:k==='apply'?'boolean':'string'}]))
+ const spec=Object.fromEntries(keys.map(k=>[k,{type:['apply','summary'].includes(k)?'boolean':'string'}]))
  const {values:o,tokens}=parseArgs({args,options:spec,strict:true,tokens:true})
  ensure(tokens.every(t=>t.kind==='option')&&tokens.length===Object.keys(o).length,'参数不完整或重复')
  ensure(Object.values(o).every(v=>v===true||typeof v==='string'&&v.length>0&&v.trim()===v&&!/[\u0000-\u001f]/.test(v)),
@@ -42,7 +47,7 @@ export async function platformCommand([action='status',...args]){
  ensure(!o.platform||platforms.includes(o.platform),'未知平台')
  try{hint=detect(o.platform)}catch{return pending('请核实本机 Orca 当前对话及唯一工作区')}
  if(hint.reason)return pending(hint.reason)
- ensure(hint.platform==='codex'||action==='status'||action==='init','本工具只支持本人绑定核对与初始化，未授予资料或任务权限')
+ ensure(hint.platform==='codex'||['status','init','read'].includes(action),'本工具未接入任务、归档或迁移权限')
  try{ctx=verifiedScope(await platformAdapter(hint.platform,o))}
  catch(error){
   const reason=['当前宿主登记不符','当前原生句柄工具待核','原生号字段缺失','当前原生会话不符','宿主目录冲突','需明确宿主工作区存放根与管家根',
@@ -51,30 +56,83 @@ export async function platformCommand([action='status',...args]){
   return pending(reason+'。请从原项目对话核实宿主当前记录和两根后重试')
  }
  if(action==='status'){
-  const view=describe(ctx.scope)
+  const view={...describe(ctx.scope),index:catalogState(ctx.scope)}
   ctx.recheck()
   return view
  }
  if(action==='init')return initialize(ctx,o)
- if(action==='read'&&ctx.scope.platform==='codex'&&!ctx.scope.sandbox&&/^(C01|M02|D0[12]|TS0[12]|CG0[12]|group:[a-z]+)$/.test(o.item)){
-  const {localLessons}=await import('../memory/local-lessons.mjs')
-  const group=o.item.startsWith('group:')
-  const {document,version,groups}=localLessons({lessons:true,document:group?undefined:o.item,expect:o.expect},
-   {workspace:dirname(ctx.scope.workspace),manager:ctx.scope.manager})
-  const selected=group?groups.find(g=>g.id===o.item.slice(6)):document
-  ensure(selected,'当前组或原件不在可读范围')
-  ctx.recheck()
-  return {platform:'codex',source:'existing',document:selected,version,permissionsGranted:false}
+ if(action==='read'){
+  if(o.summary&&!o.item){
+   ensure(!o.expect,'具体资料请逐件核对版本')
+   return overview(ctx,true)
+  }
+  const result=await lookup(ctx,o)
+  if(!o.summary)return result
+  const ok=!result.pending
+  return {platform:ctx.scope.platform,identity:'verified',readable:ok,
+   ...(o.item==='preference'&&ok?{publicVersion:result.sha256}:{}),
+   ...(ok?{}:{reason:result.reason??'原件缺失或未核'}),permissionsGranted:false}
  }
  demand(ctx.scope)
- if(action==='read'){
-  const {readItem}=await import('../memory/platform-read.mjs')
-  return readItem(ctx,o.item,o.expect)
- }
  if(['backup','restore','verify','undo'].includes(action)){
   const {transfer}=await import('./platform-recovery.mjs')
   return transfer(ctx,action,o)
  }
  const {taskView}=await import('../automation/platform-tasks.mjs')
  return taskView(ctx)
+}
+
+async function lookup(ctx,o){
+ const s=ctx.scope
+ ensure(o.item,'请指定 --item')
+ if(o.item==='index')return overview(ctx,false,o.expect)
+ if(o.item==='personal')o={...o,item:s.platform==='codex'&&!s.sandbox?'M02':'memory'}
+ anchor(s)
+ if(s.platform==='codex'&&!s.sandbox&&/^(C01|M02|D0[12]|TS0[12]|CG0[12]|group:[a-z]+)$/.test(o.item)){
+  const {localLessons}=await import('../memory/local-lessons.mjs')
+  const group=o.item.startsWith('group:')
+  const {document,version,groups}=localLessons({lessons:true,document:group?undefined:o.item,expect:o.expect},
+   {workspace:dirname(ctx.scope.workspace),manager:ctx.scope.manager},{partial:true})
+  const selected=group?groups.find(g=>g.id===o.item.slice(6)):document
+  ensure(selected,'当前组或原件不在可读范围')
+  ctx.recheck()
+  return {platform:'codex',source:'existing',document:selected,version,permissionsGranted:false,
+   ...(group&&selected.sharedRead===false?{pending:true,reason:'共享来源待核'}:{})}
+ }
+ const {readItem}=await import('../memory/platform-read.mjs')
+ return readItem(ctx,o.item,o.expect)
+}
+
+// Only aggregate facts cross the handoff. Do not return a member ID,
+// personal digest, locator, access token or any text from the originals.
+async function overview(ctx,summary,expect){
+ const s=ctx.scope
+ anchor(s)
+ const {currentIndex}=await import('../memory/platform-catalog.mjs')
+ const check=async item=>{
+  try{return await lookup(ctx,{item})}
+  catch{return {pending:true}}
+ }
+ const pref=await check('preference')
+ const result={platform:s.platform,identity:'verified',publicVersion:pref.sha256??null,
+  preference:!pref.pending,personal:false,group:s.groups.length>0,external:false,shared:false,permissionsGranted:false}
+ let existing
+ if(s.platform==='codex'&&!s.sandbox){
+  const {localLessons}=await import('../memory/local-lessons.mjs')
+  try{
+   const view=localLessons({lessons:true},{workspace:dirname(s.workspace),manager:s.manager},{partial:true})
+   existing=view
+   result.personal=view.items.some(x=>x.id==='M02')
+   const reports=s.groups.map(g=>view.groups.find(x=>x.id===g.id))
+   result.external=result.group&&reports.every(g=>g?.documents.length===2)
+   result.shared=result.group&&reports.every(g=>g?.originRead&&g.sharedRead!==false&&g.rules.length>0)
+  }catch{/* An unavailable local original does not authorize any other route. */}
+ }else{
+  result.personal=!(await check('personal')).pending
+ }
+ const missing=['preference','personal','group','external','shared'].filter(k=>!result[k])
+ const actual=summary?{}:currentIndex(s,existing,expect)
+ ctx.recheck()
+ anchor(s)
+ return {...result,missing,...actual}
 }

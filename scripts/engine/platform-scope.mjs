@@ -62,12 +62,16 @@ export function bindScope(proof){
  const center=path.join(manager,'全局规则管理')
  const domain=path.join(center,'platforms',platform)
  const personal=path.join(domain,'members',owner)
+ // Use the verified project and stable native principal for new documents.
+ // The per-install binding, inbox and historical content stay at their original paths.
+ const profile=path.join(center,'个人记忆','platforms',platform,digest([platform,project]),digest([platform,thread]))
+ const summaries=path.join(center,'共享记忆','platforms',platform)
  const records=path.join(manager,'对话完整记录',platform,owner)
  const tasks=path.join(manager,'自动任务','platforms',platform)
  const backup=path.join(manager,'迁移备份',platform,owner)
  const dispatch=path.join(domain,'dispatch'),shared=path.join(domain,'groups')
  return Object.freeze({platform,owner,binding,version,manager,workspace,center,domain,personal,records,dispatch,shared,
-  tasks,backup,groups,references,sandbox:!!sandbox,project,common:path.join(manager,'自动任务','common')})
+  tasks,backup,groups,references,profile,summaries,sandbox:!!sandbox,project,common:path.join(manager,'自动任务','common')})
 }
 export function anchor(scope){
  const file=under(scope.personal,'binding.json')
@@ -124,8 +128,8 @@ export async function platformAdapter(platform,options){
 export const codexAdapter=options=>platformAdapter('codex',options)
 export function describe(scope){
  return {platform:scope.platform,sandbox:scope.sandbox,identity:'verified',version:scope.version,owner:scope.owner,
-  ...(scope.platform==='codex'?{}:{access:false,bindingOnly:true}),
+  readScope:'per-item',bindingOnly:false,
   initialized:anchor(scope).present,workspace:scope.workspace,manager:scope.manager,
-  paths:Object.fromEntries(['personal','shared','dispatch','records','tasks','backup'].map(k=>[k,path.relative(scope.manager,scope[k]).split(path.sep).join('/')])),
+  paths:Object.fromEntries(['profile','summaries','personal','shared','dispatch','records','tasks','backup'].map(k=>[k,path.relative(scope.manager,scope[k]).split(path.sep).join('/')])),
   groups:scope.groups.map(g=>g.id),createdSessions:0,permissionsGranted:false,scheduled:false}
 }
