@@ -30,13 +30,23 @@ module.exports=(args,pages,base)=>{
  const current=pages['agent show orca_session_id:demo-host'].places[0]
  if(cmd==='agent list'){
   if(!w||w.id==='actual-0')process.exit(78)
+  if(process.env.CLAIMED&&process.env.ARRIVAL===w.displayName&&!state.chats[w.id]){
+   const id='concurrent-'+w.id
+   state.chats[w.id]={orcaSessionId:id,unmounted:true}
+   const db=new (require('node:sqlite').DatabaseSync)(path.join(process.env.ORCA_USER_DATA_PATH,'agent-session-domain.db'))
+   db.prepare('INSERT INTO agent_session_records VALUES (?,?)').run(id,JSON.stringify({
+    schemaVersion:2,sessionId:id,provider:current.agent,location:{executionHostId:'local',workspaceId:w.id},
+    providerHandleChain:[{handle:{transport:'acp',agent:current.agent}}]}))
+   db.close()
+   save()
+  }
   const a=w.path===base?current:state.chats[w.id]
-  return {agents:a?[a]:[],truncated:!!process.env.TRUNCATED,hostScope:{hostIds:['local'],omittedHostIds:[]}}
+  return {agents:a&&!a.unmounted?[a]:[],truncated:!!process.env.TRUNCATED,hostScope:{hostIds:['local'],omittedHostIds:[]}}
  }
  if(cmd==='agent show'){
   const id=args[2].slice('orca_session_id:'.length)
   const p=id==='demo-host'?current:Object.values(state.chats).find(a=>a.orcaSessionId===id)
-  return {kind:'chat',orcaSessionId:id,places:[p]}
+  return {kind:'chat',orcaSessionId:id,places:p?.unmounted?[]:[p]}
  }
  if(cmd==='agent launch'){
   if(!w||w.id==='actual-0'||option('agent')!==process.env.MOCK_TOOL||option('surface')!=='chat'||
@@ -44,9 +54,17 @@ module.exports=(args,pages,base)=>{
   state.calls++
   const bad=process.env.BAD_CHAT===w.displayName
   const p={...current,worktreeId:w.id,orcaSessionId:'new-'+w.id,kind:bad?'terminal':'chat'}
+  if(!bad){
+   const db=new (require('node:sqlite').DatabaseSync)(path.join(process.env.ORCA_USER_DATA_PATH,'agent-session-domain.db'))
+   db.prepare('INSERT INTO agent_session_records VALUES (?,?)').run(p.orcaSessionId,JSON.stringify({
+    schemaVersion:2,sessionId:p.orcaSessionId,provider:p.agent,location:{executionHostId:'local',workspaceId:w.id},
+    providerHandleChain:[{handle:{transport:'acp',agent:p.agent,nativeId:'native-'+w.id}}]}))
+   db.close()
+   p.unmounted=!!process.env.DETACHED
+  }
   state.chats[w.id]=p;save()
   if(process.env.LOST===w.displayName)throw Error('lost response')
-  return {outcome:p}
+  return {outcome:p.unmounted?{kind:'structured',sessionId:p.orcaSessionId,handle:{agent:p.agent}}:p}
  }
  throw Error('unexpected native action')
 }

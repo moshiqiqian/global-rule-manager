@@ -16,7 +16,7 @@ description: "工作区与记忆管家。响应准备迁移、恢复迁移、初
 
 听到“初始化”，先按上面的 `platform status` 核明本人及两根，再用 `platform init --roles` 无写预演。本机原对话的 `init`、`init --blank` 也走六岗入口。看 `roles` 中综合、开发、质检、测试、杂活、调度各自的目录与 AGENTS.md，以及 `directories` 和 `create`。已绑定也可补缺，已有约定原样保留。只在明确授权后用同一命令追加 `--apply --expect <token>`，复演核对零新增。仅补本人绑定、分类目录和相对索引仍用 `platform init`，各主聊在自己的真实项目运行，不能代绑。
 
-文件核齐后由获准的本端本人用 `platform init --native` 逐岗查项目、本机设置、主工作区和 Chat。仅按实际路径与返回的工作区 ID 定位，显示名必须是目录末级。获准的智能体按本岗 `command` 参数调用本机原生接口，先补 folder 后复演，再核 Chat。仅已有在用综合管理职责可用同一预演令牌让程序执行支持的补建。无管理登记时，只在原单另有直接原生授权、已逐项确认缺席且独占时办理。候选、归档或在途不明都先核原号，不重建。启动后核 `outcome.kind=chat` 及原生号的唯一位置，终端或回执不明保留待核。目录、模板、位置、绑定均不授职或授组权。
+文件核齐后由获准的本端本人用 `platform init --native` 逐岗核项目、就绪设置、主工作区实例与本机 Chat。只按实际路径和返回的工作区 ID 定位，显示名须与目录末级一致。先查原号登记，再核打开位置。`presence=registered-unmounted` 表示已登记未挂载，沿用原号。空标题、空位置、末端号缺证、冲突、在途或回执不明均不另建、不重发。只有确缺且已获授权、独占时才按本岗 `command` 补缺，先补 folder 后复演。程序应用还须本端综合管理职责和同次令牌。`outcome.kind=structured` 取 `outcome.sessionId` 回查原号、工具与登记，兼容 Chat 回执。终端待核。无面板时各岗本人仍须核原号、当前原生号、项目实例及目录。受理不证明已读，位置和绑定不授职或组权。
 
 按 `status` 的 `capabilities` 分项接续。`platform coordinate --file` 只在本人项目内读取明确指定的四档直答 JSON，不代替正式协调。缺本端名册、直属、培训或回执写入能力时，不借旧 Codex 的 roster、brief、training、evidence、find 补缺，不改任务与计划。
 

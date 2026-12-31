@@ -7,6 +7,7 @@ import {complete,hostResult,sessionId} from '../engine/host-response.mjs'
 import {digest,read,registry,unique} from '../engine/codex-local.mjs'
 import {ensure,same,sha} from '../engine/roots.mjs'
 import {under,demand} from '../engine/platform-scope.mjs'
+import {registered} from '../engine/platform-native.mjs'
 import {publish} from './offline-io.mjs'
 
 const ok=b=>ensure(b,'原生回执、范围或唯一位置待核')
@@ -60,13 +61,26 @@ function candidates(w,provider){
  }
  return result.sort()
 }
-function confirm(id,w,provider){
+function confirm(id,w,provider,open){
  const data=local('agent','show','orca_session_id:'+id)
- ok(data.kind==='chat'&&sessionId(data.orcaSessionId)===id&&data.places?.length===1)
+ ok(data.kind==='chat'&&sessionId(data.orcaSessionId)===id&&Array.isArray(data.places)&&data.places.length===(open?1:0))
+ const {places,kind,orcaSessionId,hostScope,...rest}=data
+ if(hostScope)ok(hostScope.hostIds?.length===1&&hostScope.hostIds[0]==='local'&&hostScope.omittedHostIds?.length===0)
+ complete(rest,places.length,'places')
+ if(!open)return
  const p=data.places[0]
  ok(p.kind==='chat'&&p.hostId==='local'&&p.agent===provider&&p.worktreeId===w.id&&
   sessionId(p.orcaSessionId)===id&&(!p.instanceId||p.instanceId===w.instance)&&
   (!p.projectId||p.projectId===w.project)&&!p.archived&&!p.isArchived&&!p.deleted&&!p.isDeleted)
+}
+function presence(w,provider){
+ const records=registered(w,provider)
+ const opened=candidates(w,provider)
+ const ids=records.map(r=>r.id)
+ ok(opened.every(id=>ids.includes(id)))
+ if(ids.length===1)confirm(ids[0],w,provider,opened.includes(ids[0]))
+ ok(digest(registered(w,provider))===digest(records))
+ return {records,ids,opened}
 }
 
 function roster(s,w,dir,role,ids){
@@ -111,24 +125,31 @@ function inspect(s,root,r,list){
   }else{
    row.project=row.workspace='verified'
    if(here)row.binding='verified'
-   const ids=candidates(w,provider)
+   row.presence='unknown'
+   const {records,ids,opened}=presence(w,provider)
+   row.presence=ids.length>1?'multiple':ids.length===0?'absent':opened.length?'open':'registered-unmounted'
    const reg=roster(s,w,dir,role,ids)
    if(reg?.matched)row.roster='matched'
    if(here){
     const me=sessionId(process.env.ORCA_AGENT_SESSION_ID)
     ok(ids.includes(me))
-    confirm(me,w,provider)
+    if(ids.length>1)confirm(me,w,provider,opened.includes(me))
+    row.presence=opened.includes(me)?'open':'registered-unmounted'
     row.chat='current'
    }else if(ids.length){
     if(reg?.matched||ids.length===1){
-     confirm(reg?.id??ids[0],w,provider)
-     row.chat=reg?.matched?'reuse':'candidate'
-    }else row.chat='ambiguous'
+     const chosen=reg?.id??ids[0]
+     if(ids.length>1)confirm(chosen,w,provider,opened.includes(chosen))
+     row.native=records.find(r=>r.id===chosen).native?'present':'pending'
+     row.chat=row.native==='pending'?'pending':reg?.matched?'reuse':'candidate'
+     row.presence=opened.includes(chosen)?'open':'registered-unmounted'
+     row.next='保留原号，按本人凭据和已有回执核对，不重发、不另建，位置不授职'
+    }else{row.chat='ambiguous';row.presence='conflict'}
    }else if(!s.principal.manager||reg?.empty){
-    row.chat='no-open-chat'
+    row.chat='absent'
     command=['agent','launch','--surface','chat','--agent',provider,'--worktree','id:'+w.id]
    }
-   proof=[w,ids,reg]
+   proof=[w,ids,reg,records,opened]
   }
   const original=digest(['setup',s.platform,dir,'folder'])
   if(w&&!here){
@@ -148,37 +169,49 @@ function inspect(s,root,r,list){
   if(done||claimed){
    row.attempt='pending'
    command=null
+   if(w&&!proof[1].length){row.presence='unknown';row.chat='pending'}
    if(done&&claimed&&w){
     const record=read(receipt)
     if(read(claim).operation===operation&&record.operation===operation&&record.instance===w.instance&&
      record.workspace===w.id&&record.project===w.project&&proof[1].includes(record.id)){
-     confirm(record.id,w,provider)
      row.attempt='confirmed'
      if(row.chat==='candidate')row.chat='created-location'
     }
    }
   }
+  if(w&&command&&!row.folderReceipt){
+   row.requires='既有项目须核无归档或在途冲突，禁止从空列表推定缺席'
+   row.presence='unknown'
+   row.chat='pending'
+   command=null
+  }
   row.action=command?(w?'chat':'folder'):null
   if(command){
    row.command=['orca',...command,'--environment','local','--json']
-   if(w&&!row.folderReceipt)row.requires='现有项目须另有无休眠、归档或在途冲突的证据，不能从打开清单推定缺席'
   }
   return {view:row,version:digest([row,proof,operation]),operation,claim,receipt,command,w}
- }catch{return {view:{...row,action:null,reason:'本岗原生位置、归档、清单或回执待核'}}}
+ }catch(e){return {view:{...row,action:null,presence:e.message==='原生记录不完整或冲突'?'conflict':'unknown',
+  reason:'本岗原生位置、归档、清单或回执待核，禁止重复创建'}}}
 }
 
 function launched(result,w,provider){
- ok(result.outcome?.kind==='chat')
+ ok(['structured','chat'].includes(result.outcome?.kind))
  const ids=new Set()
+ if(result.outcome.kind==='structured'){
+  ids.add(sessionId(result.outcome.sessionId))
+  const h=result.outcome.handle
+  ok(h&&(!h.agent||h.agent===provider)&&(!h.worktreeId||h.worktreeId===w.id)&&
+   (!h.orcaSessionId||sessionId(h.orcaSessionId)===sessionId(result.outcome.sessionId)))
+ }
  for(const p of [result,result.outcome,result.outcome.chat,result.receipt].filter(Boolean)){
-  ok(!p.error&&!p.failed&&(!p.kind||p.kind==='chat')&&(!p.agent||p.agent===provider)&&
+  ok(!p.error&&!p.failed&&(!p.kind||['structured','chat'].includes(p.kind))&&(!p.agent||p.agent===provider)&&
    (!p.hostId||p.hostId==='local')&&(!p.worktreeId||p.worktreeId===w.id))
   for(const name of ['orcaSessionId','orca_session_id'])if(name in p)ids.add(sessionId(p[name]))
  }
  ok(ids.size===1)
  const [id]=ids
- confirm(id,w,provider)
- ok(candidates(w,provider).includes(id))
+ const current=presence(w,provider)
+ ok(current.ids.length===1&&current.ids[0]===id&&current.records[0].native)
  return id
 }
 const bytes=data=>Buffer.from(JSON.stringify(data))
@@ -212,7 +245,7 @@ export function nativeRoles({scope:s,recheck},plan,o){
    ok(fs.lstatSync(dir).isDirectory())
    const w=location(inventory(),dir,row.role)
    ok(digest(w)===digest(p.w))
-   if(w)ok(!candidates(w,s.principal.provider).length)
+   if(w)ok(!presence(w,s.principal.provider).ids.length)
    const raw=local(...p.command)
    const after=location(inventory(),dir,row.role)
    ok(after&&(!w||digest(w)===digest(after)))
@@ -221,9 +254,18 @@ export function nativeRoles({scope:s,recheck},plan,o){
    publish([[p.receipt,bytes({operation:p.operation,instance:after.instance,workspace:after.id,project:after.project,id})]],current)
    row.attempt='confirmed'
    row.project=row.workspace='verified'
-   if(w){row.chat='created-location';result.createdSessions++}
+   if(w){
+    const currentView=presence(w,s.principal.provider)
+    ok(currentView.ids.length===1&&currentView.ids[0]===id)
+    row.presence=currentView.opened.includes(id)?'open':'registered-unmounted'
+    row.chat='created-location';result.createdSessions++
+   }
    result.applied++
-  }catch{row.attempt='pending';row.reason='首次调用或读回状态待核，保留现有位置与操作，禁止重发'}
+  }catch{
+   row.attempt='pending'
+   if(p.w){row.presence='unknown';row.chat='pending'}
+   row.reason='首次调用或读回状态待核，保留现有位置与操作，禁止重发'
+  }
   delete row.command
   row.action=null
  }

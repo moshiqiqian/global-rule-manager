@@ -37,9 +37,9 @@ export function repositoryPage(repoId){
  return request(true,['worktree','list','--repo','id:'+repoId])
 }
 // Only the platform entry can use the current host tool. Existing callers still require Codex.
-export function currentPlace(){
+export function currentPlace(allowUnmounted=false){
  const id=sessionId(process.env.ORCA_AGENT_SESSION_ID)
- return request(false,['agent','show','orca_session_id:'+id],true).places[0]
+ return request(false,['agent','show','orca_session_id:'+id],allowUnmounted?'registered':true).places[0]
 }
 function request(scoped,args,current=false){
  const raw=execFileSync('orca',[...args,'--json'],{encoding:'utf8',maxBuffer:32e6})
@@ -79,6 +79,10 @@ function agentResult(data,target,current=false){
   delete page.orcaSessionId
  }
  complete(page,rows.length,field)
+ if(show&&current==='registered'&&!rows.length){
+  check(data.kind==='chat'&&sessionId(data.orcaSessionId)===target,'缺少本机 Chat 原号')
+  return data
+ }
  if(show)check(rows.length===1,'会话位置不唯一')
  else check(data.truncated===false||['total','totalCount','total_count','hasMore','has_more','hasNextPage','has_next_page','more'].some(k=>Object.hasOwn(data,k)),'会话清单缺少完整性依据')
  const ids=new Set()
@@ -95,7 +99,7 @@ function agentResult(data,target,current=false){
    if(current)check(envelopePlace(data,row,expected,target),'当前工具与会话归属待核')
    check(['provider','platform','agent'].every(k=>!Object.hasOwn(row,k)||row[k]===expected)&&
     sessionId(target)===id&&(!Object.hasOwn(row,'kind')||row.kind==='chat')&&
-    (!Object.hasOwn(row,'title')||text(row.title)),'会话位置与请求不符')
+    (!Object.hasOwn(row,'title')||text(row.title)||current&&row.title===''),'会话位置与请求不符')
   }else check(['chat','terminal'].includes(row.kind)&&text(row.title),'会话清单类型或标题缺证')
  }
  return data

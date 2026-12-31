@@ -35,6 +35,7 @@ function fixture(t,platform,project=platform==='codex'?'综合':'示例'){
  for(const f of [manager,cwd,home])fs.mkdirSync(f,{recursive:true})
  const db=new DatabaseSync(path.join(home,'agent-session-domain.db'))
  db.exec('CREATE TABLE agent_session_records(session_id TEXT PRIMARY KEY,record_json TEXT)')
+ db.exec('CREATE TABLE agent_session_store_meta(key TEXT PRIMARY KEY,value TEXT)')
  const native=platform===tool?'ANTIGRAVITY_CONVERSATION_ID':'OPENCODE_SESSION_ID'
  function record(value=raw,workspaceId='workspace',provider=platform,fields={}){
   const handle={agent:provider,transport:'acp',nativeId:value,...fields}
@@ -57,6 +58,13 @@ if(e.FAIL_FILE){
  const link=f.linkSync
  f.linkSync=(tmp,target)=>{if(target===e.FAIL_FILE)throw Error('isolated failure');return link(tmp,target)}
 }
+if(e.ARRIVAL){
+ const link=f.linkSync
+ f.linkSync=(tmp,target)=>{
+  link(tmp,target)
+  if(target.endsWith('claim.json'))e.CLAIMED='1'
+ }
+}
 for(const m of ['lstatSync','readdirSync','readFileSync','openSync','existsSync','mkdirSync']){
  const fn=f[m]
  f[m]=function(p,...args){
@@ -69,8 +77,9 @@ c.execFileSync=(bin,args)=>{
  if(bin!=='orca'||args.at(-1)!=='--json')throw Error('unexpected tool')
  const cmd=args.slice(0,-1).join(' ')
  const place={kind:'chat',agent:e.MOCK_TOOL,hostId:'local',worktreeId,orcaSessionId:'demo-host'}
+ if(e.EMPTY_TITLE)place.title=''
  const responses={
-  'agent show orca_session_id:demo-host':{orcaSessionId:'demo-host',kind:'chat',places:e.DUPLICATE?[place,place]:[place]},
+  'agent show orca_session_id:demo-host':{orcaSessionId:e.OUTER||'demo-host',kind:e.KIND||'chat',places:e.DUPLICATE?[place,place]:e.SELF_HIDDEN?[]:[place]},
   'worktree list':{worktrees:[{...root,id:worktreeId,instanceId:e.INSTANCE||'one',isArchived:false,
    isMainWorktree:true,displayName:name,projectHostSetupId:'setup'}]},
   'project list':{projects:[{id:root.projectId,kind:'folder',sourceRepoIds:['folder'],displayName:name}]},
@@ -93,11 +102,11 @@ require('node:module').syncBuiltinESMExports()
   assert.equal(r.status,ok?0:1,JSON.stringify([args,r.stderr,r.stdout.slice(0,200)]))
   return ok?JSON.parse(r.stdout):r.stderr
  }
- return {run,manager,cwd,root,record,native}
+ return {run,manager,cwd,root,record,native,db}
 }
 test('OpenCode 的原生工具编号必须与当前登记逐字相同',t=>{
  const {record,run}=fixture(t,'opencode')
- const env={MOCK_TOOL:'opencode2'}
+ const env={MOCK_TOOL:'opencode2',EMPTY_TITLE:'1'}
  assert.equal(run(['status'],env).identity,'pending')
  record(raw,'workspace','opencode2')
  assert.equal(run(['status'],env).identity,'verified')
@@ -198,6 +207,71 @@ test('已绑定综合从旧入口补六岗，保留手改，按真实工具换�
  run(args,env,false,path.join(root,'forbidden'))
 })
 
+for(const provider of [tool,'opencode']){
+ test(provider+' 无面板本人只用原号及真实末端，工具、实例、目录、归档和多位置拒绝',t=>{
+  const {run,native,record,db}=fixture(t,provider)
+  const env={SELF_HIDDEN:'1'}
+  const status=extra=>run(['status'],{...env,...extra})
+  const view=status()
+  assert.equal(view.identity,'verified',view.reason)
+  assert.equal(view.initialized,false)
+  const preview=run(['init'],env)
+  assert.equal(preview.applied,0)
+  assert.equal(preview.permissionsGranted,false)
+  for(const e of [{KIND:'terminal'},{OUTER:'other'},{DUPLICATE:'1'},{[native]:'past'},{[native]:''},{ORCA_ENVIRONMENT:'remote'}]){
+   assert.equal(status(e).identity,'pending')
+  }
+  record(raw,'another')
+  assert.equal(status().identity,'pending')
+  record(null)
+  assert.equal(status().identity,'pending')
+  record(raw,'workspace','other')
+  assert.equal(status().identity,'pending')
+  record()
+  db.exec("INSERT INTO agent_session_records SELECT 'copy',json_set(record_json,'$.sessionId','copy') FROM agent_session_records")
+  assert.equal(status().identity,'pending')
+  db.exec("DELETE FROM agent_session_records WHERE session_id='copy'")
+  db.exec("UPDATE agent_session_records SET record_json=json_set(record_json,'$.location.instanceId','stale')")
+  assert.equal(status().identity,'pending')
+  record()
+  db.prepare('INSERT INTO agent_session_store_meta VALUES (?,?)').run('chat.deleted:1',JSON.stringify({sessionIds:[host]}))
+  assert.equal(status().identity,'pending')
+ })
+}
+test('无面板五岗已有登记，原生号待核也不重建，不用异根同名，不授职',t=>{
+ const {run,cwd,root,record,db}=fixture(t,tool,'综合')
+ record(raw,'folder::'+cwd)
+ const files=run(['init','--roles'])
+ run(['init','--roles','--apply','--expect',files.token])
+ const env={SIX:fileURLToPath(new URL('./six-host.cjs',import.meta.url))}
+ const state={folders:[],chats:{},calls:0}
+ for(const r of files.roles.slice(1)){
+  const w='actual-'+state.folders.push(path.join(root,r.role)),id='reg-'+w
+  state.chats[w]={orcaSessionId:id,unmounted:true,title:''}
+  db.prepare('INSERT INTO agent_session_records VALUES (?,?)').run(id,JSON.stringify({
+   schemaVersion:2,sessionId:id,provider:tool,location:{executionHostId:'local',workspaceId:w},
+   providerHandleChain:[{handle:{transport:'acp',agent:tool,nativeId:w==='actual-1'?null:'native-'+w}}]}))
+ }
+ const file=path.join(path.dirname(root),'mock-state.json')
+ fs.writeFileSync(file,JSON.stringify(state))
+ const scan=()=>run(['init','--native'],env)
+ const view=scan()
+ assert.equal(view.roles[0].presence,'open')
+ assert.equal(view.roles[1].native,'pending')
+ assert.ok(view.roles.slice(1).every(r=>r.presence==='registered-unmounted'&&!r.action&&!r.command))
+ assert.equal(view.managed,false)
+ assert.equal(JSON.stringify(view).includes('reg-actual'),false)
+ assert.deepEqual(scan(),view)
+ db.prepare('INSERT INTO agent_session_store_meta VALUES (?,?)').run('chat.deleted:1',JSON.stringify({sessionIds:['reg-actual-2']}))
+ db.exec("INSERT INTO agent_session_records SELECT 'another',json_set(record_json,'$.sessionId','another','$.providerHandleChain[0].handle.nativeId','native2') FROM agent_session_records WHERE session_id='reg-actual-3'")
+ db.exec("UPDATE agent_session_records SET record_json=json_set(record_json,'$.location.workspaceInstanceId','other') WHERE session_id='reg-actual-4'")
+ db.exec("UPDATE agent_session_records SET record_json=json_set(record_json,'$.provider','codex') WHERE session_id='reg-actual-5'")
+ const conflict=scan()
+ assert.ok(conflict.roles.slice(2).every(r=>r.presence==='conflict'&&!r.action&&!r.command))
+ db.exec('DROP TABLE agent_session_store_meta')
+ assert.ok(scan().roles.every(r=>r.presence==='unknown'&&!r.action&&!r.command))
+ assert.equal(fs.readFileSync(file,'utf8'),JSON.stringify(state))
+})
 test('原生六岗只核本端精确位置，既有职责与授权分判，丢回包不重建',t=>{
  const {run,manager,cwd,root,record}=fixture(t,tool,'综合')
  const workspace='folder::'+cwd
@@ -233,13 +307,16 @@ test('原生六岗只核本端精确位置，既有职责与授权分判，丢�
  const launch=run(args,env)
  assert.deepEqual(launch.roles.slice(1).map(r=>r.action),Array(5).fill('chat'))
  assert.ok(run(args,{...env,TRUNCATED:'1'}).roles.every(x=>!x.action))
- const done=run([...args,'--apply','--expect',launch.token],{...env,BAD_CHAT:'杂活',LOST:'测试'})
- assert.equal(done.createdSessions,3)
- assert.equal(done.roles.filter(r=>r.attempt==='pending').length,2)
+ const done=run([...args,'--apply','--expect',launch.token],{...env,BAD_CHAT:'杂活',LOST:'测试',DETACHED:'1',ARRIVAL:launch.roles[1].role})
+ assert.equal(done.roles.filter(r=>r.attempt==='confirmed'&&r.presence==='registered-unmounted').length,2)
+ assert.equal(done.createdSessions,2)
+ assert.equal(done.roles.filter(r=>r.attempt==='pending').length,3)
  const again=run(args,env)
  assert.ok(again.roles.every(r=>!r.action))
+ assert.equal(again.roles[1].presence,'registered-unmounted')
+ assert.equal(again.roles.find(r=>r.role==='测试').attempt,'pending')
  assert.equal(run([...args,'--apply','--expect',again.token],env).applied,0)
- assert.equal(JSON.parse(fs.readFileSync(state)).calls,5)
+ assert.equal(JSON.parse(fs.readFileSync(state)).calls,4)
 })
 
 test('OpenCode 只在本端补缺，写入中断撤回，分级不依赖派单表',t=>{

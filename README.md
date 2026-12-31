@@ -17,7 +17,7 @@ node --no-warnings $k platform init --roles
 node --no-warnings $k platform init --native
 ~~~
 
-在原对话用 `init` 或 `init --blank` 也可补齐本工具下综合、开发、质检、测试、杂活、调度六个同级项目目录和约定。手改约定原样保留。核 `roles` 每项及 `filesComplete`，复演应无拟增。普通 `platform init` 保留单独绑定用法。原生项目与主聊按[逐岗接续](references/本机平台隔离.md#逐岗接续)另核，文件完成不表示授职或已启用。
+在原对话用 `init` 或 `init --blank` 也可补齐本工具下综合、开发、质检、测试、杂活、调度六个同级项目目录和约定。手改约定原样保留。核 `roles` 每项及 `filesComplete`，复演应无拟增。普通 `platform init` 保留单独绑定用法。原生项目与主聊按[逐岗接续](references/本机平台隔离.md#逐岗接续)另核。`structured` 是宿主 Chat，已登记未挂载时保留原号，不因打开列表为空另建。文件完成不表示授职或已启用。
 
 ### 旧版 Codex 离线文件准备
 

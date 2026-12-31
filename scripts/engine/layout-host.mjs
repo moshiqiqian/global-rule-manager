@@ -10,8 +10,8 @@ export function worktree(allowedWorkspace){
  const [p]=hostResult('agent','show','orca_session_id:'+id).places
  return locate(id,p,'codex',allowedWorkspace)
 }
-export function toolWorktree(platform,allowedWorkspace){
- const p=currentPlace()
+export function toolWorktree(platform,allowedWorkspace,unmounted){
+ const p=currentPlace(!!unmounted)??unmounted()
  ensure(['opencode','antigravity'].includes(platform)&&allowedWorkspace&&
   (p.agent===platform||platform==='opencode'&&p.agent==='opencode2'),'工具或根待核')
  return {...locate(sessionId(p.orcaSessionId),p,p.agent,allowedWorkspace),provider:p.agent}
