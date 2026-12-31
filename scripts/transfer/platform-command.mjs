@@ -48,7 +48,7 @@ export async function platformCommand([action='status',...args]){
  try{hint=detect(o.platform)}catch{return pending('请核实本机 Orca 当前对话及唯一工作区')}
  if(hint.reason)return pending(hint.reason)
  ensure(hint.platform==='codex'||['status','init','read'].includes(action),'本工具未接入任务、归档或迁移权限')
- try{ctx=verifiedScope(await platformAdapter(hint.platform,o))}
+ try{ctx=verifiedScope(await platformAdapter(hint.platform,o,action))}
  catch(error){
   const reason=['当前宿主登记不符','当前原生句柄工具待核','原生号字段缺失','当前原生会话不符','宿主目录冲突','需明确宿主工作区存放根与管家根',
    '工具、工作区存放根与管家根不一致','现装入口不能改用其他管家根','当前工作区不在明示的项目根'].includes(error.message)?
@@ -88,6 +88,10 @@ async function lookup(ctx,o){
  if(o.item==='index')return overview(ctx,false,o.expect)
  if(o.item==='personal')o={...o,item:s.platform==='codex'&&!s.sandbox?'M02':'memory'}
  anchor(s)
+ if(s.platform!=='codex'&&o.item.startsWith('group:')){
+  const {groupView}=await import('../memory/platform-roles.mjs')
+  return groupView(ctx,o.item,o.expect)
+ }
  if(s.platform==='codex'&&!s.sandbox&&/^(C01|M02|D0[12]|TS0[12]|CG0[12]|group:[a-z]+)$/.test(o.item)){
   const {localLessons}=await import('../memory/local-lessons.mjs')
   const group=o.item.startsWith('group:')
@@ -129,6 +133,18 @@ async function overview(ctx,summary,expect){
   }catch{/* An unavailable local original does not authorize any other route. */}
  }else{
   result.personal=!(await check('personal')).pending
+  if(s.platform!=='codex'){
+   if(result.group){
+    const {groupView}=await import('../memory/platform-roles.mjs')
+    existing=await groupView(ctx)
+    result.external=existing.groups.every(g=>g.documents.length===2)
+    result.shared=existing.groups.every(g=>g.sharedRead)
+   }
+   if(!result.shared)result.reasons={
+    ...(!result.group?{group:s.groupReason??'缺本端职责依据'}:{}),
+    ...(!result.external?{external:result.group?'适用外置正本未齐':'缺本端职责授权'}:{}),
+    shared:result.group?'缺可核的适用原件或负责人批准的共享要点':'缺本端组授权'}
+  }
  }
  const missing=['preference','personal','group','external','shared'].filter(k=>!result[k])
  const actual=summary?{}:currentIndex(s,existing,expect)

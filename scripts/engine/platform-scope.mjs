@@ -71,7 +71,8 @@ export function bindScope(proof){
  const backup=path.join(manager,'迁移备份',platform,owner)
  const dispatch=path.join(domain,'dispatch'),shared=path.join(domain,'groups')
  return Object.freeze({platform,owner,binding,version,manager,workspace,center,domain,personal,records,dispatch,shared,
-  tasks,backup,groups,references,profile,summaries,sandbox:!!sandbox,project,common:path.join(manager,'自动任务','common')})
+  tasks,backup,groups,references,profile,summaries,sandbox:!!sandbox,project,common:path.join(manager,'自动任务','common'),
+  groupReason:proof.groupReason})
 }
 export function anchor(scope){
  const file=under(scope.personal,'binding.json')
@@ -92,7 +93,7 @@ export function verifiedScope(observe){
  return {scope,recheck}
 }
 
-export async function platformAdapter(platform,options){
+export async function platformAdapter(platform,options,action){
  ensure(platforms.includes(platform),'当前工具待核')
  const root=fileURLToPath(new URL('../../../..',import.meta.url))
  const installed=path.basename(root)==='AI管家'&&
@@ -107,6 +108,8 @@ export async function platformAdapter(platform,options){
  const codex=platform==='codex'
  const roots=codex?pair(workspace,manager):null
  const local=codex?await import('../memory/local-lessons.mjs'):null
+ const roles=!codex&&!options.sandbox&&action==='read'&&
+  !['personal','preference','memory','rules'].includes(options.item)?await import('../memory/platform-roles.mjs'):null
  return ()=>{
   const hint=platformHint(platform)
   ensure(!hint.reason&&nativeHint(platform,process.env),'当前工具或原生会话变化')
@@ -121,8 +124,13 @@ export async function platformAdapter(platform,options){
    directory(base)
    target=path.join(base,'AI管家')
   }
-  return {platform,project:a.project,instance:a.owner,session:who.id,thread:who.key,workspace:options.sandbox?path.join(options.sandbox,'工作区'):a.dir,
+  const proof={platform,project:a.project,instance:a.owner,session:who.id,thread:who.key,workspace:options.sandbox?path.join(options.sandbox,'工作区'):a.dir,
    manager:target,grant:member.version,groups:member.groups,sandbox:!!options.sandbox}
+  if(!roles)return proof
+  const scope=bindScope(proof)
+  if(!anchor(scope).present)return {...proof,groupReason:'缺本端本人及项目实例绑定'}
+  const access=roles.membership(scope,who,nativeHint(platform,process.env))
+  return {...proof,groups:access.groups,groupReason:access.reason,grant:digest([proof.grant,access])}
  }
 }
 export const codexAdapter=options=>platformAdapter('codex',options)

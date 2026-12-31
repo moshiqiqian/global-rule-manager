@@ -12,7 +12,7 @@ description: "工作区与记忆管家。响应准备迁移、恢复迁移、初
 本人和两根核符后，用 `node --no-warnings $k platform read --summary` 分看公共正文、本人记忆、组依据、外置和共享的实读结果。回传只给公共版本与可读或缺项，两个空版本不能算匹配。`platform read --item index` 仅供本人看相对定位，不外传。按需用 `--item preference`、`--item personal` 读取唯一公共正本和本人记忆，缺件不借其他端或历史比对稿。
 
 - Codex 沿用本人登记。按原权用 `--item C01`、`--item M02` 读取本人规则、记忆，按实际组读外置编号和 `group:组标识`。共享只取负责人核准范围内的有效要点。
-- Antigravity 和 OpenCode 按实际项目与原生会话隔离。缺职责映射时不读组内或外置内容，不借用 Codex 的入口、派单或任务。OpenCode 尚无实机读回证据。
+- Antigravity 和 OpenCode 按实际项目与原生会话隔离。本人绑定、本端受管登记、在用派单及组权均核符后，用 `--item` 加适用外置编号或 `group:组标识`。缺证时看摘要中的 `reasons`，仍可独立核本人和公共原件。不得借用 Codex 的身份、派单或任务。组权读取以本人当次实证为准，OpenCode 尚无实机读回证据。
 
 用 `platform init` 无写预演，只补四类目录、相对索引和本人绑定。经授权才用本次 `--apply --expect <token>`，随后从原会话读回。目录、变量、索引、预演和绑定均不授予权限，不复制或覆盖原件。
 

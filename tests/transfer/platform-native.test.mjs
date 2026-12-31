@@ -8,6 +8,7 @@ import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {platformHint} from '../../scripts/engine/platform-scope.mjs'
 import {keyFor,clientFor} from '../../scripts/engine/codex-local.mjs'
+import {sha} from '../../scripts/engine/roots.mjs'
 
 const entry=fileURLToPath(new URL('../../scripts/keeper.mjs',import.meta.url))
 const raw='demo-native'
@@ -27,9 +28,9 @@ test('Orca 是宿主，工具信号仅筛选候选',()=>{
  assert.ok(platformHint(undefined,{...ag,CODEX_THREAD_ID:raw}).reason)
  assert.ok(platformHint(undefined,{...ag,ANTIGRAVITY_SESSION_ID:'other'}).reason)
 })
-function fixture(t,platform){
+function fixture(t,platform,project=platform==='codex'?'综合':'示例'){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'grm-native-'))
- const manager=path.join(dir,'AI管家'),root=path.join(dir,platform),cwd=path.join(root,platform==='codex'?'综合':'示例')
+ const manager=path.join(dir,'AI管家'),root=path.join(dir,platform),cwd=path.join(root,project)
  const app=path.join(dir,'profile'),home=path.join(app,'orca')
  for(const f of [manager,cwd,home])fs.mkdirSync(f,{recursive:true})
  const db=new DatabaseSync(path.join(home,'agent-session-domain.db'))
@@ -220,6 +221,77 @@ test('读正文前拒错根，合法根只打开本人及公共原件，未授�
  assert.equal(run(['read','--item','preference'],blocked).text,'唯一公共正文')
  assert.deepEqual(run(['read','--summary'],blocked).missing,['group','external','shared'])
  for(const item of ['CG01','M02','group:coordination'])run(['read','--item',item],blocked,false)
+})
+
+for(const platform of [tool,'opencode'])test(platform+' 本端职责逐项读取，撤权和换实例不触访目标',t=>{
+ const {run,manager,cwd,record}=fixture(t,platform,'综合')
+ const workspace='folder::'+cwd
+ record(raw,workspace)
+ const plan=run(['init'])
+ run(['init','--apply','--expect',plan.token])
+ const center=path.join(manager,'全局规则管理')
+ const put=(rel,value)=>{
+  const file=path.join(center,rel)
+  fs.mkdirSync(path.dirname(file),{recursive:true})
+  fs.writeFileSync(file,typeof value==='string'?value:JSON.stringify({schema:1,...value}))
+ }
+ const code=(...parts)=>sha(parts.join('\0')).slice(0,20)
+ const key=code(platform,raw),owner=code(platform,'lead')
+ const who=(key,id)=>({platform,key,id,project:'综合',projectId:'repo:folder',path:cwd,workspace,instanceId:'one',
+  name:id,address:'orca_session_id:'+id,active:true,verified:true})
+ const rows=[who(key,host),who(owner,'lead-host')]
+ const pin=key=>({key,day:'2026-01-01',label:'综合',scope:'general',platform})
+ const group={id:'coordination',owner,members:[key]}
+ put('global/managed-sessions.json',{entries:[pin(key),pin(owner)]})
+ put('global/management.json',{key:owner,platform,access:'all-sessions'})
+ put('global/retired-sessions.json',{items:[]})
+ put('global/session-groups.json',{groups:[group]})
+ put('state/client-roster.json',{entries:rows.map(r=>({key:r.key,identity:code('orca',platform,r.id)}))})
+ put('management/从对话派单表.json',{rows})
+ const name='综合-'+owner,base='conversations/'+platform+'/'+name+'/'
+ put('state/bindings/'+platform+'/'+owner+'.json',{label:'综合',name})
+ put(base+'scope.json',pin(owner))
+ put(base+'sources.json',{ids:['C01','M02'],local:['RULES.md','memory.md']})
+ put(base+'RULES.md','## 组内共享规则\n- 核对原件\n- 个人记录\n## 其他\n- 不共享')
+ const first='外置记忆/综合/综合规则.md',second='外置记忆/综合/综合注意事项.md'
+ put(first,'原件甲')
+ put(second,'原件乙')
+ put('全局规则/AGENTS.md','公共甲')
+ fs.writeFileSync(path.join(manager,plan.paths.profile,'memory.md'),'本人甲')
+ const block=(...more)=>({BLOCK:JSON.stringify(['共享记忆','platforms/'+platform+'/groups','conversations/codex',
+  '外置记忆/开发与质检',...more].map(p=>path.join(center,p)))})
+ const direct=run(['read','--item','CG01'],block(second,base))
+ assert.equal(direct.text,'原件甲')
+ assert.equal(run(['read','--item','CG01','--expect',direct.version,'--summary'],block()).readable,true)
+ const summary=run(['read','--summary'],block())
+ assert.deepEqual(summary.missing,[])
+ assert.doesNotMatch(JSON.stringify(summary),/原件甲|核对原件|本人甲|demo-|conversations/)
+ const shared=run(['read','--item','group:coordination'],block())
+ assert.deepEqual(shared.document.rules,['核对原件'])
+ assert.equal(shared.document.role,'member')
+ const map=run(['read','--item','index'],block()).map
+ assert.deepEqual(map.groups[0].sources.map(d=>d.file),[first,second])
+ run(['read','--item','D01'],block(),false)
+ put(base+'RULES.md','## 组内共享规则\n- 待核\n')
+ assert.deepEqual(run(['read','--summary'],block()).missing,['shared'])
+ run(['read','--item','group:coordination','--expect',shared.version],block(),false)
+ put(second,' ')
+ assert.deepEqual(run(['read','--summary'],block(base)).missing,['external','shared'])
+ put(second,'原件乙')
+ const none=block('外置记忆','conversations','state/bindings','state/group-sources')
+ run(['read','--summary'],{...none,INSTANCE:'new'},false)
+ put('global/session-groups.json',{groups:[{...group,members:[]}]})
+ const missing=run(['read','--summary'],none)
+ assert.deepEqual(missing.missing,['group','external','shared'])
+ assert.ok(missing.reasons.group)
+ run(['read','--item','group:coordination'],none,false)
+ put('global/session-groups.json',{groups:[group]})
+ put('management/从对话派单表.json',{rows:[{...rows[0],platform:'codex'},rows[1]]})
+ run(['read','--item','CG01'],none,false)
+ put('management/从对话派单表.json',{rows})
+ put('global/retired-sessions.json',{items:[{key}]})
+ run(['read','--item','CG01','--expect',direct.version],none,false)
+ assert.deepEqual(run(['read','--summary'],none).missing,['group','external','shared'])
 })
 
 test('Codex 原登记逐项核实，缺本人文件不挡外置，缺原件不回退生成页',t=>{

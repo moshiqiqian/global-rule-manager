@@ -7,13 +7,14 @@ import {externalDoc} from '../engine/external-paths.mjs'
 
 // A file name is never a grant. External files need a live, item-specific
 // decision from the adapter. No CLI option, import or inbox may supply it.
-const known={
+export const known={
  coordination:['CG01','CG02'],development:['D01','D02'],testing:['TS01','TS02'],quote:['Q01','Q02']
 }
 function select(s,item){
  if(item==='history')return [s.records,'对话记录/history.jsonl']
  if(item==='desktop'||item==='server')return [s.records,'截断备份/'+item+'/latest.zip']
  if(item.startsWith('group:')){
+  ensure(s.platform==='codex','请通过本端当前组核准来源读取')
   const id=item.slice(6),g=s.groups.find(g=>g.id===id)
   ensure(g&&Object.hasOwn(known,id),'本端组权限待核')
   return [s.domain,'groups/'+id+'/'+digest([s.platform,g.owner])+'/共享.md']
@@ -25,7 +26,7 @@ function select(s,item){
    '缺当前身份和单件资料授权')
   return [under(s.manager,'外部资料'),relative(ref.file),ref.sha256]
  }
- ensure(s.groups.some(g=>Object.hasOwn(known,g.id)&&known[g.id].includes(item)),'缺当前组的正本读取权限')
+ ensure(s.groups.some(g=>Object.hasOwn(known,g.id)&&known[g.id].includes(item)),s.groupReason||'缺当前组的正本读取权限')
  return [s.center,externalDoc(item).locator.slice(7)]
 }
 export function readItem(ctx,item,expect){
